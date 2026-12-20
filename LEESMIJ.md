@@ -100,3 +100,9 @@ Iedereen krijgt de nieuwe versie vanzelf de volgende keer dat de app online word
 ## Kosten
 
 Firebase (Spark-abonnement) en GitHub Pages zijn gratis. De gratis limieten van Firestore zijn ruim voldoende voor een vriendengroep of guild.
+
+## Spelers toelaten (goedkeuring)
+- Alleen jij (beheerder, ID in `firebase-config.js` en `firestore.rules`) kunt spelers accepteren.
+- Een nieuwe speler logt in met Google en ziet "Wacht op goedkeuring". De app werkt dan alleen lokaal.
+- Jij ziet bovenin het tabblad **Spelers (1)**. Daar kies je **Accepteren** of **Weigeren**. Ook kun je daar iemand de toegang weer afnemen.
+- Na het accepteren gaat het synchroniseren bij die speler vanzelf aan, zonder opnieuw in te loggen.
