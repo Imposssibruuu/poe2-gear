@@ -52,6 +52,7 @@ label{display:block;font-size:13px;color:var(--mute)}
   <div class="wrap tabs">
     <button id="tabMine" aria-pressed="true">Mijn characters</button>
     <button id="tabOthers" aria-pressed="false">Van anderen</button>
+    <button id="tabAdmin" aria-pressed="false" hidden>Spelers</button>
     <select id="charSel" aria-label="Kies character"></select>
     <button id="newBtn">+ Nieuw</button>
     <span id="saveState">Laden…</span>
@@ -90,11 +91,21 @@ details.pob summary{cursor:pointer;min-height:44px;display:flex;align-items:cent
 details.pob textarea{min-height:90px;font-size:13px}
 #pobMsg{white-space:pre-line}
 </style>
+<div class="wrap" id="pendingBox" hidden><div style="background:#2a1d12;border:1px solid var(--gold);border-radius:10px;padding:12px 16px;margin-top:16px"><b style="color:var(--gold)">Wacht op goedkeuring</b><p class="hint" style="margin:4px 0 0">Je aanvraag is verstuurd naar de beheerder. Zodra je bent geaccepteerd, worden je characters automatisch gesynchroniseerd. Tot die tijd kun je de app gewoon gebruiken; alles blijft dan op dit apparaat.</p></div></div>
 <main class="wrap">
   <section id="empty" hidden>
     <h2>Nog geen character</h2>
     <p class="hint">Begin met een leeg character of met het sjabloon, of importeer je character uit Path of Building.</p>
     <p><button id="emptyBlank" class="main">Leeg character</button> <button id="emptyTpl">Sjabloon: Titan Sunder Slammer</button></p>
+  </section>
+
+  <section id="adminSec" hidden style="padding-block:20px">
+    <h2 style="font-size:26px;margin-bottom:6px">Spelers</h2>
+    <p class="hint" style="margin-bottom:14px">Nieuwe spelers vragen toegang aan zodra ze inloggen. Alleen geaccepteerde spelers kunnen characters en builds opslaan en die van anderen bekijken.</p>
+    <h3 style="font-size:18px;margin-bottom:8px">Aanvragen</h3>
+    <div id="reqList" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));margin-bottom:20px"></div>
+    <h3 style="font-size:18px;margin-bottom:8px">Geaccepteerd</h3>
+    <div id="memList" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))"></div>
   </section>
 
   <section id="othersSec" hidden style="padding-block:20px">
@@ -286,7 +297,7 @@ details.pob textarea{min-height:90px;font-size:13px}
 </section>
 
 <script type="module">
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, adminUid } from './firebase-config.js';
 import { GEMS } from './gems.js';
 {
 const LEAGUE='Conquerors of Wraeclast';
@@ -380,6 +391,7 @@ function tplChar(){
 /* ---------- toestand ---------- */
 let chars=[],others=[],cur=null,viewing=null,tab='mine';
 let fb=null,user=null,unsubMine=null,unsubOthers=null;
+let canSync=false,isAdmin=false,unsubMember=null,unsubReqs=null,unsubMems=null,requests=[],members=[];
 const saveTimers={};
 const playerName=()=>{try{return localStorage.getItem('poe2gp_name')||''}catch(e){return ''}};
 
@@ -397,10 +409,45 @@ async function initFirebase(){
   let db;
   try{db=fsM.initializeFirestore(app,{localCache:fsM.persistentLocalCache()})}catch(e){db=fsM.getFirestore(app)}
   fb={authM,fsM,auth:authM.getAuth(app),db};
-  authM.onAuthStateChanged(fb.auth,u=>{user=u;renderAcct();if(u)startSync();else stopSync()});
+  authM.onAuthStateChanged(fb.auth,u=>{user=u;renderAcct();if(u)checkAccess();else{stopAccess();stopSync()}});
   try{await authM.getRedirectResult(fb.auth)}catch(e){}
  }catch(e){fb=null;renderAcct();setSave('Geen verbinding met de online opslag; alles blijft op dit apparaat.')}
 }
+
+/* ---------- toegang en goedkeuren ---------- */
+function stopAccess(){[unsubMember,unsubReqs,unsubMems].forEach(f=>f&&f());unsubMember=unsubReqs=unsubMems=null;canSync=false;isAdmin=false;requests=[];members=[];$('pendingBox').hidden=true;$('tabAdmin').hidden=true;if(tab==='admin'){tab='mine'}showView()}
+function grant(){if(canSync)return;canSync=true;$('pendingBox').hidden=true;startSync()}
+async function checkAccess(){
+ const {fsM,db}=fb;stopAccess();
+ if(adminUid&&user.uid===adminUid){isAdmin=true;$('tabAdmin').hidden=false;grant();watchAdmin();return}
+ unsubMember=fsM.onSnapshot(fsM.doc(db,'members',user.uid),async s=>{
+  if(s.exists()){grant();return}
+  canSync=false;$('pendingBox').hidden=false;setSave('Wacht op goedkeuring: alles blijft voorlopig op dit apparaat');
+  try{const r=await fsM.getDoc(fsM.doc(db,'requests',user.uid));
+   if(!r.exists())await fsM.setDoc(fsM.doc(db,'requests',user.uid),{name:(playerName()||(user.displayName||'Speler').split(' ')[0]).slice(0,40),email:(user.email||'').slice(0,120),created:fsM.serverTimestamp()});
+  }catch(e){}
+ },()=>{$('pendingBox').hidden=false});
+}
+function watchAdmin(){
+ const {fsM,db}=fb;
+ unsubReqs=fsM.onSnapshot(fsM.collection(db,'requests'),s=>{requests=s.docs.map(d=>({id:d.id,...d.data()}));renderAdmin()},()=>{});
+ unsubMems=fsM.onSnapshot(fsM.collection(db,'members'),s=>{members=s.docs.map(d=>({id:d.id,...d.data()}));renderAdmin()},()=>{});
+}
+function renderAdmin(){
+ const n=requests.length;$('tabAdmin').textContent='Spelers'+(n?' ('+n+')':'');
+ const card=(x,btns)=>'<div class="card"><b style="font-family:Cinzel,serif;color:var(--gold)">'+esc(x.name||'Speler')+'</b><p class="hint" style="margin:2px 0 10px">'+esc(x.email||'')+'</p><p class="acts" style="margin:0">'+btns+'</p></div>';
+ $('reqList').innerHTML=n?requests.map(r=>card(r,'<button class="main" data-acc="'+esc(r.id)+'">Accepteren</button><button class="ghost" data-rej="'+esc(r.id)+'">Weigeren</button>')).join(''):'<p class="hint">Geen openstaande aanvragen.</p>';
+ $('memList').innerHTML=members.length?members.map(m=>card(m,'<button class="ghost" data-revoke="'+esc(m.id)+'">Toegang intrekken</button>')).join(''):'<p class="hint">Nog niemand geaccepteerd (jij hebt als beheerder altijd toegang).</p>';
+}
+async function adminAction(t){
+ const {fsM,db}=fb;
+ try{
+  if(t.dataset.acc){const r=requests.find(x=>x.id===t.dataset.acc);if(!r)return;await fsM.setDoc(fsM.doc(db,'members',r.id),{name:(r.name||'Speler').slice(0,40),email:(r.email||'').slice(0,120),approved:fsM.serverTimestamp()});await fsM.deleteDoc(fsM.doc(db,'requests',r.id))}
+  else if(t.dataset.rej){await fsM.deleteDoc(fsM.doc(db,'requests',t.dataset.rej))}
+  else if(t.dataset.revoke){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Zeker? Klik nogmaals';return}await fsM.deleteDoc(fsM.doc(db,'members',t.dataset.revoke))}
+ }catch(e){setSave('Dat lukte niet: controleer de Firestore-regels.')}
+}
+
 async function login(){
  if(!fb)return;
  const p=new fb.authM.GoogleAuthProvider();
@@ -446,7 +493,7 @@ function startSync(){
 }
 function stopSync(){if(unsubMine)unsubMine();if(unsubOthers)unsubOthers();if(unsubBuilds)unsubBuilds();unsubBuilds=null;otherBuilds={};unsubMine=unsubOthers=null;others=[];renderOthers();if(!user)setSave(fbReady?'Niet ingelogd: alles blijft op dit apparaat':'')}
 async function writeRemote(c){
- if(!fb||!user)return;
+ if(!fb||!user||!canSync)return;
  const {fsM,db}=fb;
  const data=clone(c);delete data._owner;delete data._pending;
  c._pending=true;
@@ -458,11 +505,11 @@ async function writeRemote(c){
 function persist(c){
  localSave();
  clearTimeout(saveTimers[c.id]);
- saveTimers[c.id]=setTimeout(()=>{if(user)writeRemote(c);else setSave(fbReady?'Niet ingelogd: alleen op dit apparaat bewaard':'Op dit apparaat bewaard')},700);
+ saveTimers[c.id]=setTimeout(()=>{if(user&&canSync)writeRemote(c);else setSave(fbReady?'Niet ingelogd: alleen op dit apparaat bewaard':'Op dit apparaat bewaard')},700);
 }
 async function removeChar(c){
  chars=chars.filter(x=>x.id!==c.id);localSave();
- if(fb&&user){try{await fb.fsM.deleteDoc(fb.fsM.doc(fb.db,'chars',c.id))}catch(e){}}
+ if(fb&&user&&canSync){try{await fb.fsM.deleteDoc(fb.fsM.doc(fb.db,'chars',c.id))}catch(e){}}
 }
 
 /* ---------- trade-links ---------- */
@@ -678,14 +725,14 @@ function persistBuild(b){
  bTimers[b.id]=setTimeout(()=>writeBuild(b),700);
 }
 async function writeBuild(b){
- if(!fb||!user)return;const {fsM,db}=fb;
+ if(!fb||!user||!canSync)return;const {fsM,db}=fb;
  try{await fsM.setDoc(fsM.doc(db,'builds',b.id),{owner:user.uid,updated:fsM.serverTimestamp(),data:clone(b)});b._synced=true}
  catch(e){setSave('Build online opslaan mislukt; lokaal bewaard.')}
 }
 async function deleteBuild(id){
  delete customBuilds[id];buildsLocalSave();
  chars.forEach(c=>{if(c.build===id){c.build='general';persist(c)}});
- if(fb&&user){try{await fb.fsM.deleteDoc(fb.fsM.doc(fb.db,'builds',id))}catch(e){}}
+ if(fb&&user&&canSync){try{await fb.fsM.deleteDoc(fb.fsM.doc(fb.db,'builds',id))}catch(e){}}
 }
 function syncBuilds(){
  const {fsM,db}=fb;
@@ -780,9 +827,12 @@ function fillSelect(el,opts,val){el.innerHTML=opts.map(([v,t])=>'<option value="
 function showView(){
  const has=chars.length>0;const mine=tab==='mine';
  $('tabMine').setAttribute('aria-pressed',mine&&!viewing?'true':'false');
- $('tabOthers').setAttribute('aria-pressed',!mine||viewing?'true':'false');
- $('othersSec').hidden=mine||!!viewing;
+ $('tabOthers').setAttribute('aria-pressed',tab==='others'||viewing?'true':'false');
+ $('othersSec').hidden=tab!=='others'||!!viewing;
+ $('adminSec').hidden=tab!=='admin'||!isAdmin;
+ $('tabAdmin').setAttribute('aria-pressed',tab==='admin'?'true':'false');
  $('empty').hidden=!(mine&&!has&&!viewing);
+ if(tab==='admin'){for(const id of ['empty','app','slotSec','gemSec','routeSec','backup','buildSec'])$(id).hidden=true;$('charSel').hidden=true;$('newBtn').hidden=true;$('roBanner').hidden=true;return}
  const showChar=!!viewing||(mine&&has);
  for(const id of ['app','slotSec','gemSec','routeSec'])$(id).hidden=!showChar;
  $('buildSec').hidden=!(mine&&!viewing&&has);
@@ -867,6 +917,7 @@ function renderOthers(){
  const el=$('othersList');
  if(!fbReady){el.innerHTML='<p class="hint">Stel eerst Firebase in (zie LEESMIJ.md) om characters van anderen te zien.</p>';return}
  if(!user){el.innerHTML='<p class="hint">Log in met Google om characters van anderen te zien.</p>';return}
+ if(!canSync){el.innerHTML='<p class="hint">Zodra de beheerder je heeft geaccepteerd, zie je hier de characters van andere spelers.</p>';return}
  if(!others.length){el.innerHTML='<p class="hint">Nog geen zichtbare characters van andere spelers.</p>';return}
  const sorted=[...others].sort((a,b)=>(a.ownerName||'').localeCompare(b.ownerName||'')||num(b.data.level)-num(a.data.level));
  el.innerHTML=sorted.map(o=>'<button class="ocard" data-oid="'+esc(o.id)+'"><b>'+esc(o.data.name||'Naamloos')+'</b><span>'+esc(o.ownerName)+' · lvl '+esc(o.data.level)+' · '+esc(getBuild(o.data.build).name)+'</span></button>').join('');
@@ -908,6 +959,8 @@ document.addEventListener('click',async e=>{
  if(id==='loginBtn')login();
  else if(id==='logoutBtn')logout();
  else if(id==='tabMine'){tab='mine';viewing=null;renderSelect();if(cur)renderForm()}
+ else if(id==='tabAdmin'&&isAdmin){tab='admin';viewing=null;renderAdmin();showView()}
+ else if(t.dataset.acc||t.dataset.rej||t.dataset.revoke){adminAction(t)}
  else if(id==='tabOthers'){tab='others';viewing=null;renderOthers();showView()}
  else if(id==='roBack'){viewing=null;tab='others';renderOthers();showView()}
  else if(id==='roCopy'&&viewing){const c=Object.assign(clone(viewing),{id:uid(),name:viewing.name+' (kopie)',public:false});delete c._owner;addChar(c)}
