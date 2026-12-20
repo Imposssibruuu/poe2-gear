@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /chars/{charId} {
+      // Lezen: je eigen characters, en die van anderen als ze op "zichtbaar" staan.
+      allow read: if request.auth != null
+        && (resource.data.public == true || resource.data.owner == request.auth.uid);
+      // Aanmaken: alleen op je eigen naam.
+      allow create: if request.auth != null
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner','ownerName','public','updated','data'])
+        && request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 40
+        && request.resource.data.public is bool;
+      // Aanpassen: alleen je eigen characters, en je kunt ze niet aan iemand anders geven.
+      allow update: if request.auth != null
+        && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner','ownerName','public','updated','data'])
+        && request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 40
+        && request.resource.data.public is bool;
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+    }
+    match /builds/{buildId} {
+      // Doelbuilds: iedereen die is ingelogd mag ze lezen, alleen de maker mag ze aanpassen.
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner','updated','data']);
+      allow update: if request.auth != null
+        && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner','updated','data']);
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+    }
+  }
+}
