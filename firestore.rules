@@ -1,36 +1,55 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && request.auth.uid == 'RYKZUVAjQ4WvSWh1DCSbC9xvdSY2'; }
+    function isMember() { return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid))); }
+
+    // Aanvragen: een nieuwe speler vraagt zelf toegang aan; alleen de beheerder ziet de lijst.
+    match /requests/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name','email','created'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120;
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+    }
+
+    // Geaccepteerde spelers: alleen de beheerder voegt toe of haalt weg.
+    match /members/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+
     match /chars/{charId} {
       // Lezen: je eigen characters, en die van anderen als ze op "zichtbaar" staan.
-      allow read: if request.auth != null
+      allow read: if isMember()
         && (resource.data.public == true || resource.data.owner == request.auth.uid);
-      // Aanmaken: alleen op je eigen naam.
-      allow create: if request.auth != null
+      allow create: if isMember()
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.keys().hasOnly(['owner','ownerName','public','updated','data'])
         && request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 40
         && request.resource.data.public is bool;
-      // Aanpassen: alleen je eigen characters, en je kunt ze niet aan iemand anders geven.
-      allow update: if request.auth != null
+      allow update: if isMember()
         && resource.data.owner == request.auth.uid
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.keys().hasOnly(['owner','ownerName','public','updated','data'])
         && request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 40
         && request.resource.data.public is bool;
-      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+      allow delete: if isMember() && resource.data.owner == request.auth.uid;
     }
+
     match /builds/{buildId} {
-      // Doelbuilds: iedereen die is ingelogd mag ze lezen, alleen de maker mag ze aanpassen.
-      allow read: if request.auth != null;
-      allow create: if request.auth != null
+      // Doelbuilds: alle geaccepteerde spelers mogen ze lezen, alleen de maker mag ze aanpassen.
+      allow read: if isMember();
+      allow create: if isMember()
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.keys().hasOnly(['owner','updated','data']);
-      allow update: if request.auth != null
+      allow update: if isMember()
         && resource.data.owner == request.auth.uid
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.keys().hasOnly(['owner','updated','data']);
-      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+      allow delete: if isMember() && resource.data.owner == request.auth.uid;
     }
   }
 }
