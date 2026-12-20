@@ -761,7 +761,8 @@ function applyPob(c,xml){
  }
  const ps={};doc.querySelectorAll('PlayerStat').forEach(p=>ps[p.getAttribute('stat')]=num(p.getAttribute('value')));
  const pick=(...ks)=>{for(const k of ks)if(k in ps)return ps[k];return null};
- const set=(k,v)=>{if(v!=null){c.st[k]=Math.round(v);return 1}return 0};
+ c.pobLast=c.pobLast||{};c.pobOff=c.pobOff||{};const fixed=[];
+ const set=(k,v)=>{if(v!=null){v=Math.round(v);c.pobLast[k]=v;const off=num(c.pobOff[k]);c.st[k]=v+off;if(off)fixed.push(STATL[k]+' '+(off>0?'+':'')+off);return 1}return 0};
  let st=0;
  st+=set('life',pick('Life'));st+=set('spirit',pick('Spirit'));
  st+=set('str',pick('Str'));st+=set('dex',pick('Dex'));st+=set('int',pick('Int'));
@@ -771,6 +772,7 @@ function applyPob(c,xml){
   st+=set(k,v);
  }
  if(st)done.push(st+' stats');
+ if(fixed.length)done.push('gecorrigeerd naar je game-waarden ('+fixed.join(', ')+')');
  const items={};doc.querySelectorAll('Items > Item').forEach(i=>items[i.getAttribute('id')]=i.textContent);
  const sets=[...doc.querySelectorAll('ItemSet')];
  const active=doc.querySelector('Items')?.getAttribute('activeItemSet');
@@ -1083,7 +1085,7 @@ function onChange(e){
  else if(id==='c_build'){c.build=t.value;const b=getBuild(c.build);c.t={...b.t};TF.forEach(k=>$('t_'+k).value=c.t[k]);if(b.wcat){c.wcat=b.wcat;$('c_wcat').value=c.wcat}renderSlots()}
  else if(id==='c_wcat')c.wcat=t.value;
  else if(id==='c_ocat')c.ocat=t.value;
- else if(id.startsWith('c_')&&SF.includes(id.slice(2)))c.st[id.slice(2)]=t.value===''?'':num(t.value);
+ else if(id.startsWith('c_')&&SF.includes(id.slice(2))){const k=id.slice(2);c.st[k]=t.value===''?'':num(t.value);if(t.value!==''&&c.pobLast&&c.pobLast[k]!=null){c.pobOff=c.pobOff||{};c.pobOff[k]=num(t.value)-num(c.pobLast[k])}}
  else if(id.startsWith('t_'))c.t[id.slice(2)]=t.value===''?'':num(t.value);
  else if(id==='o_league')c.o.league=t.value;
  else if(id==='o_status')c.o.status=t.value;
@@ -1146,7 +1148,7 @@ document.addEventListener('click',async e=>{
   try{const xml=await decodePob($('pobTxt').value);const done=applyPob(c,xml);
    if(!done.length)throw new Error('leeg');
    persist(c);renderSelect();renderForm();$('pobTxt').value='';
-   msg.textContent='Geïmporteerd: '+done.join(', ')+'.\nControleer de waarden even met je character-scherm.';
+   msg.textContent='Geïmporteerd: '+done.join(', ')+'.\nWijken je totalen af van het character-scherm in de game? Vul de game-waarden één keer in; bij de volgende import corrigeert de app dat zelf.';
   }catch(err){msg.textContent=err.message==='link'?'Dit is een link. Plak de code zelf (in PoB: Export, dan "Copy").':'Deze code kon ik niet lezen. Kopieer hem opnieuw uit Path of Building (Export).'}
  }
  else if(id.startsWith('cp_')){
