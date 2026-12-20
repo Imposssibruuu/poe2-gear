@@ -6,3 +6,5 @@ export const firebaseConfig = {
   projectId: "poe2-gear",
   appId: "1:1007829117384:web:b2c4a48ce67f502a0678fd"
 };
+// Beheerder: alleen deze gebruiker kan spelers accepteren (zelfde ID als in firestore.rules).
+export const adminUid = "RYKZUVAjQ4WvSWh1DCSbC9xvdSY2";
