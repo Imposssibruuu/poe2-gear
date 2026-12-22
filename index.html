@@ -244,6 +244,14 @@ details.pob textarea{min-height:90px;font-size:13px}
 .sup.ok{border-color:var(--ok);color:var(--ok)}.sup.low{border-color:var(--gold);color:var(--gold)}.sup.miss{border-color:var(--ember);color:var(--ember)}
 .alt{font-size:13px;color:var(--mute);margin:6px 0 0}
 .alt a{color:var(--gold)}
+.buyrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #2a221b}
+.buyrow:last-child{border-bottom:0}
+.buyrow input[type=checkbox]{width:22px;height:22px;min-height:0;margin:0}
+.buyrow .nm{font-weight:600}.buyrow .nm small{display:block;font-weight:400;font-size:12.5px;color:var(--mute);margin-top:2px}
+.buyrow .cnt{font-size:13px;color:var(--mute);white-space:nowrap;text-align:right}
+.buyrow .cnt a{color:var(--gold);display:block}
+.buyrow.done .nm{text-decoration:line-through;color:var(--mute)}
+.buytag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--gold);color:var(--gold);margin-left:6px;vertical-align:1px}
 .mygem{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;display:grid;gap:8px}
 .mygem .row{display:grid;grid-template-columns:minmax(0,1fr) 5em 5.5em;gap:8px;align-items:end}
 .mygem .supsin{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
@@ -261,6 +269,14 @@ details.pob textarea{min-height:90px;font-size:13px}
       <p class="hint ownonly">"Neem doel-opzet over" zet alle skills van de build in je lijst; vul daarna de supports in die je echt hebt.</p>
       <p class="acts ownonly"><button id="addGem">+ Skill toevoegen</button><button id="copyTarget" class="ghost">Neem doel-opzet over</button></p>
     </div>
+  </div>
+  <div class="card" id="buyCard" style="margin-top:14px">
+    <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap">
+      <h3 style="font-size:18px;margin:0">Kooplijst supports</h3>
+      <span class="ownonly"><label style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="buyShowDone"> Toon afgevinkt</label> <button class="ghost" id="buyCopy">Kopieer lijst</button></span>
+    </div>
+    <p class="hint" id="buyHint" style="margin:6px 0 10px"></p>
+    <div id="buyList"></div>
   </div>
   <datalist id="gemList"></datalist>
 </section>
@@ -368,7 +384,7 @@ const BUILDS={
   ],
   gems:[
    {s:'Harbinger of Madness',sup:['Magnified Area II','Heft'],note:'Staat niet als losse gem op de trade; check de guide hoe je hem krijgt.'},
-   {s:'Earthshatter',sup:['Rapid Attacks II',"Vorana's Siege",'Upheaval','Aftershock II','Defy II'],set:'Set 1 (bosses)'},
+   {s:'Earthshatter',sup:['Rapid Attacks II',"Vorana's Siege",'Seismic Upheaval','Aftershock II','Defy II'],set:'Set 1 (bosses)'},
    {s:'Ancestral Cry',sup:['Prolonged Duration II','Elemental Armament II','Lifetap','Rage III','Elemental Penetration']},
    {s:'Forge Hammer',sup:['Rage III','Elemental Armament II','Fist of War III','Close Combat II','Defy II']},
    {s:'Sunder',sup:['Rapid Attacks II','Fire Attunement',"Kaom's Madness",'Aftershock II','Defy II'],set:'Set 2 (mapping)'},
@@ -798,7 +814,7 @@ function altFor(name){
  const out=[];
  const t=tierAlts(name);if(t.length)out.push('Lagere versie: '+t.join(' of '));
  if(/^Armour Break( II| III)?$/.test(name))out.push('Armour Break bestaat in 1.0 niet meer als support: gebruik Armour Breaker of Vulnerability.');
- if(name==='Upheaval')out.push('Niet nodig als je de passives met Fissure-kans hebt.');
+ if(name==='Upheaval'||name==='Seismic Upheaval')out.push('Niet nodig als je de passives met Fissure-kans hebt.');
  if(name==='Precision I'||name==='Overwhelming Presence')out.push('Laat weg als je te weinig Spirit hebt.');
  if(name==='Berserk')out.push('Kost life: eerst life leech regelen.');
  if(LINEAGE.has(name))out.push('Lineage-support: zeldzaam en duurder. Laat het slot tijdelijk leeg of zet er een andere damage-support in die je wel hebt.');
@@ -836,6 +852,59 @@ async function renderGemTargets(){
    alts.join('')+'</div>');
  }
  el.innerHTML=parts.join('');
+}
+/* ---------- kooplijst supports ----------
+   Vergelijkt de supports van de doelbuild met wat je in "Mijn gems" hebt staan.
+   Per support: hoe vaak de build hem gebruikt, hoe vaak jij hem al hebt, en hoeveel je nog moet kopen.
+   Een lagere versie (bijv. Aftershock I i.p.v. II) telt als "lagere versie in gebruik": nog wel kopen, maar minder dringend. */
+function buyListData(c){
+ const b=getBuild(c.build);if(!b||!b.gems||!b.gems.length)return null;
+ const need=new Map(),uses=new Map();
+ for(const tg of b.gems)for(const s of (tg.sup||[])){if(!s)continue;const k=s.toLowerCase();need.set(k,(need.get(k)||{n:s,c:0}));need.get(k).c++;uses.set(k,[...(uses.get(k)||[]),tg.s])}
+ const have=new Map();
+ for(const g of (c.gems||[]))for(const s of (g.sup||[])){if(!s)continue;const k=s.toLowerCase();have.set(k,(have.get(k)||0)+1)}
+ const rows=[];
+ for(const [k,v] of need){
+  const h=have.get(k)||0;const miss=Math.max(0,v.c-h);if(!miss)continue;
+  const low=tierAlts(v.n).find(a=>have.has(a.toLowerCase()))||'';
+  rows.push({k,name:v.n,need:v.c,have:h,miss,low,lineage:LINEAGE.has(v.n),onTrade:GEMSET.has(v.n),skills:uses.get(k)||[]});
+ }
+ // Volgorde: eerst wat je helemaal niet hebt, dan lagere versies; lineage-supports (duur) onderaan.
+ rows.sort((a,b)=>(a.lineage-b.lineage)||((a.low?1:0)-(b.low?1:0))||a.name.localeCompare(b.name));
+ return rows;
+}
+let buySeq=0;
+async function renderBuyList(){
+ const c=active();const el=$('buyList');const hint=$('buyHint');if(!el)return;
+ const rows=buyListData(c);
+ if(!rows){el.innerHTML='';hint.textContent='Kies een doelbuild met een gem-opzet; dan zie je hier welke supports je nog moet kopen.';return}
+ const done=new Set((c.buyDone||[]).map(s=>s.toLowerCase()));
+ const showDone=$('buyShowDone')?.checked;
+ const open=rows.filter(r=>!done.has(r.k));const vis=showDone?rows:open;
+ const total=open.reduce((a,r)=>a+r.miss,0);
+ hint.textContent=!rows.length?'Je hebt alle supports van de doelbuild. Niets te kopen.':
+  (total?'Nog '+total+' support'+(total>1?'s':'')+' te kopen ('+open.length+' soorten).':'Alles afgevinkt.')+(rows.length-open.length?' '+(rows.length-open.length)+' afgevinkt.':'')+' Vink af wat je gekocht hebt en zet hem daarna in "Mijn gems".';
+ if(!vis.length){el.innerHTML='';return}
+ const seq=++buySeq;const out=[];
+ for(const r of vis){
+  const link=r.onTrade?await tradeUrl(gemQuery(c,r.name),c.o.league):null;if(seq!==buySeq)return;
+  const notes=[];
+  if(r.low)notes.push('je gebruikt nu '+r.low);
+  if(r.lineage)notes.push('lineage: alleen via drops of trade, duur');
+  if(!r.onTrade)notes.push('staat niet als losse gem op de trade');
+  notes.push('voor '+r.skills.join(', '));
+  const isDone=done.has(r.k);
+  out.push('<div class="buyrow'+(isDone?' done':'')+'"><input type="checkbox" data-buy="'+esc(r.name)+'"'+(isDone?' checked':'')+(viewing?' disabled':'')+' aria-label="'+esc(r.name)+' gekocht">'+
+   '<div class="nm">'+esc(r.name)+(r.lineage?'<span class="buytag">lineage</span>':'')+'<small>'+esc(notes.join(' · '))+'</small></div>'+
+   '<div class="cnt">'+r.miss+'× kopen'+(r.have?' (heb '+r.have+'/'+r.need+')':'')+(link?'<a target="_blank" rel="noopener" href="'+esc(link)+'">trade</a>':'')+'</div></div>');
+ }
+ el.innerHTML=out.join('');
+}
+function buyListText(c){
+ const rows=buyListData(c)||[];const done=new Set((c.buyDone||[]).map(s=>s.toLowerCase()));
+ const open=rows.filter(r=>!done.has(r.k));
+ if(!open.length)return 'Kooplijst supports ('+(c.name||'character')+'): niets te kopen.';
+ return 'Kooplijst supports ('+(c.name||'character')+'):\n'+open.map(r=>'- '+r.miss+'x '+r.name+(r.lineage?' (lineage)':'')+(r.low?' (nu '+r.low+')':'')).join('\n');
 }
 function renderMyGems(){
  const c=active();const el=$('mygems');
@@ -1029,7 +1098,7 @@ function renderSlots(){
 let linkSeq=0;
 async function renderDerived(){
  const c=active();if(!c)return;
- renderGaps();renderRoute();renderGemTargets();renderPlan();
+ renderGaps();renderRoute();renderGemTargets();renderBuyList();renderPlan();
  const seq=++linkSeq;const b=getBuild(c.build);
  for(const s of SLOTS){
   const {q,needs}=buildQuery(c,s);
@@ -1078,7 +1147,9 @@ function onChange(e){
  if(t.closest&&t.closest('#bEdit')&&id!=='be_sel'){onBuildInput(t);return}
  if(t.closest&&t.closest('#buildSec'))return;
  if(id==='pName'){try{localStorage.setItem('poe2gp_name',t.value.slice(0,40))}catch(err){}clearTimeout(saveTimers._n);saveTimers._n=setTimeout(()=>chars.forEach(c=>writeRemote(c)),1200);return}
+ if(id==='buyShowDone'){renderBuyList();return}
  const c=cur;if(!c||viewing)return;
+ if(t.dataset&&t.dataset.buy!=null){const k=t.dataset.buy.toLowerCase();const set=new Set((c.buyDone||[]).map(x=>x.toLowerCase()));if(t.checked)set.add(k);else set.delete(k);c.buyDone=[...set];persist(c);renderBuyList();return}
  if(id==='c_name'){c.name=t.value;renderSelect()}
  else if(id==='c_level'){c.level=num(t.value);renderSelect()}
  else if(id==='c_public')c.public=t.checked;
@@ -1093,7 +1164,7 @@ function onChange(e){
  else if(id==='o_pmax')c.o.pmax=t.value;
  else if(id==='o_wear')c.o.wear=t.checked;
  else if(id==='o_chaos')c.o.chaos=t.checked;
- else if(t.closest&&t.closest('.mygem')){const i=+t.closest('.mygem').dataset.gi;const g=c.gems[i];if(!g)return;if(t.dataset.gs!=null){g.sup=g.sup||[];g.sup[+t.dataset.gs]=t.value}else if(t.dataset.gf==='skill')g.skill=t.value;else g[t.dataset.gf]=t.value===''?'':num(t.value);persist(c);renderGemTargets();return}
+ else if(t.closest&&t.closest('.mygem')){const i=+t.closest('.mygem').dataset.gi;const g=c.gems[i];if(!g)return;if(t.dataset.gs!=null){g.sup=g.sup||[];g.sup[+t.dataset.gs]=t.value}else if(t.dataset.gf==='skill')g.skill=t.value;else g[t.dataset.gf]=t.value===''?'':num(t.value);persist(c);renderGemTargets();renderBuyList();return}
  else if(t.dataset&&(t.dataset.pk||t.dataset.pu)){planInput(t);return}
  else if(id.startsWith('g_')){const k=t.closest('.slot').dataset.k;const f=t.dataset.f;c.gear[k]=c.gear[k]||{};c.gear[k][f]=f==='name'?t.value:(t.value===''?'':num(t.value))}
  else return;
@@ -1117,9 +1188,10 @@ document.addEventListener('click',async e=>{
  else if(id==='roBack'){viewing=null;tab='others';renderOthers();showView()}
  else if(id==='roCopy'&&viewing){const c=Object.assign(clone(viewing),{id:uid(),name:viewing.name+' (kopie)',public:false});delete c._owner;addChar(c)}
  else if(t.dataset.oid){const o=others.find(x=>x.id===t.dataset.oid);if(!o)return;viewing=o.data;$('roText').textContent='Je bekijkt '+(o.data.name||'een character')+' van '+o.ownerName+'. Alleen lezen.';showView();renderForm();scrollTo(0,0)}
- else if(id==='addGem'&&cur){cur.gems=cur.gems||[];cur.gems.push({skill:'',level:'',spirit:'',sup:[]});persist(cur);renderMyGems();renderGemTargets();const i=cur.gems.length-1;$('gm_'+i+'_skill')?.focus()}
- else if(t.dataset.delgem!=null&&cur&&!viewing){cur.gems.splice(+t.dataset.delgem,1);persist(cur);renderMyGems();renderGemTargets()}
- else if(id==='copyTarget'&&cur){const b=getBuild(cur.build);if(!b.gems.length){t.textContent='Geen doel-opzet bij deze build';return}const have=new Set((cur.gems||[]).map(g=>(g.skill||'').toLowerCase()));cur.gems=cur.gems||[];b.gems.forEach(g=>{if(!have.has(g.s.toLowerCase()))cur.gems.push({skill:g.s,level:'',spirit:g.sp||'',sup:[]})});persist(cur);renderMyGems();renderGemTargets()}
+ else if(id==='addGem'&&cur){cur.gems=cur.gems||[];cur.gems.push({skill:'',level:'',spirit:'',sup:[]});persist(cur);renderMyGems();renderGemTargets();renderBuyList();const i=cur.gems.length-1;$('gm_'+i+'_skill')?.focus()}
+ else if(t.dataset.delgem!=null&&cur&&!viewing){cur.gems.splice(+t.dataset.delgem,1);persist(cur);renderMyGems();renderGemTargets();renderBuyList()}
+ else if(id==='buyCopy'){const c=active();const txt=buyListText(c);try{await navigator.clipboard.writeText(txt);t.textContent='Gekopieerd'}catch(err){prompt('Kopieer de lijst:',txt)}setTimeout(()=>t.textContent='Kopieer lijst',1500)}
+ else if(id==='copyTarget'&&cur){const b=getBuild(cur.build);if(!b.gems.length){t.textContent='Geen doel-opzet bij deze build';return}const have=new Set((cur.gems||[]).map(g=>(g.skill||'').toLowerCase()));cur.gems=cur.gems||[];b.gems.forEach(g=>{if(!have.has(g.s.toLowerCase()))cur.gems.push({skill:g.s,level:'',spirit:g.sp||'',sup:[]})});persist(cur);renderMyGems();renderGemTargets();renderBuyList()}
  else if(id==='nb_go'){
   const msg=$('nb_msg');const raw=$('nb_code').value.trim();
   if(!raw){msg.textContent=/^https?:/.test($('nb_url').value)?'Plak ook de Path of Building-code van die guide: de planner kan de site zelf niet uitlezen.':'Plak eerst een Path of Building-code.';return}

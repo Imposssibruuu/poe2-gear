@@ -1,5 +1,5 @@
 // Bewaart de app-bestanden zodat de app ook offline opent.
-const CACHE = 'poe2gp-v8';
+const CACHE = 'poe2gp-v9';
 const FILES = ['./', './index.html', './firebase-config.js', './gems.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
