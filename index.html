@@ -175,7 +175,9 @@ details.pob textarea{min-height:90px;font-size:13px}
 .slots-head{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}
 .slots-head h2{font-size:26px;width:100%}
 .slots-head > div{flex:1 1 150px}
-#slots{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
+#slots,#flasks{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
+#flaskHead{font-size:22px;margin:22px 0 6px}
+.flmods{min-height:64px;font-size:14px}
 .slot{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .slot h3{font-size:18px}
 .goal{font-size:14px;color:var(--mute);margin:0}
@@ -229,6 +231,9 @@ details.pob textarea{min-height:90px;font-size:13px}
   </div>
   <p class="hint" style="margin:-4px 0 14px">Vul per slot in wat je huidige item geeft (of importeer uit Path of Building). <b>Zoek upgrade</b> zoekt een item met minstens de stats uit het plan.</p>
   <div id="slots"></div>
+  <h2 id="flaskHead">Flasks &amp; charms</h2>
+  <p class="hint" style="margin:0 0 12px">Vul in welke flasks en charms je gebruikt. <b>Zoek op trade</b> zoekt dezelfde unique of base.</p>
+  <div id="flasks"></div>
 </section>
 
 <style>
@@ -373,6 +378,13 @@ const SLOTS=[
 const STATF=['life','fire','cold','light','chaos','str','dex','int','ms','spirit'];
 const STATL={life:'Life',fire:'Fire',cold:'Cold',light:'Light',chaos:'Chaos',str:'Str',dex:'Dex',int:'Int',ms:'MS %',spirit:'Spirit'};
 
+const FLASKS=[
+ {k:'life',n:'Life flask',cat:'flask.life',ph:'Ultimate Life Flask'},
+ {k:'mana',n:'Mana flask',cat:'flask.mana',ph:'Ultimate Mana Flask'},
+ {k:'charm1',n:'Charm 1',cat:'flask.charm',ph:'Thawing Charm'},
+ {k:'charm2',n:'Charm 2',cat:'flask.charm',ph:'Thawing Charm'},
+ {k:'charm3',n:'Charm 3',cat:'flask.charm',ph:'Thawing Charm'}
+];
 const BUILDS={
  titan:{name:"Titan Sunder Slammer (Ulfhednar, 1.0)",wcat:'weapon.twomace',t:{buffer:10,chaos:30,spirit:120,life:2000,str:0,dex:0,int:0},
   ms:[
@@ -405,6 +417,10 @@ const BUILDS={
    amulet:{goal:'Spirit, Dex en life houden. Anoint Stimulants.'},
    ring1:{goal:'Life, resistances, Dex, life leech.'},
    ring2:{goal:'Life, resistances, Dex, mana leech.'}
+  },
+  flasks:{
+   life:{goal:'Ultimate Life Flask met meer recovery of instant recovery.'},
+   mana:{goal:"Lavianga's Spirits: geeft constant mana, lost het mana-tekort van Sunder op.",u:{name:"Lavianga's Spirits"}}
   }},
  general:{name:'Algemeen / nieuwe character',wcat:'weapon.twomace',t:{buffer:0,chaos:0,spirit:0,life:0,str:0,dex:0,int:0},ms:[],gems:[],slots:{}}
 };
@@ -1076,7 +1092,7 @@ function renderForm(){
  TF.forEach(k=>$('t_'+k).value=c.t[k]??'');
  $('o_league').value=c.o.league||LEAGUE;$('o_status').value=c.o.status||'securable';$('o_cur').value=c.o.cur||'';$('o_pmax').value=c.o.pmax??'';
  $('o_wear').checked=!!c.o.wear;$('o_chaos').checked=!!c.o.chaos;
- renderSlots();renderMyGems();if(!viewing)renderBuildEditor();
+ renderSlots();renderFlasks();renderMyGems();if(!viewing)renderBuildEditor();
  const ro=!!viewing;
  document.querySelectorAll('#app input,#app select,#slots input').forEach(e=>{if(e.id!=='pobTxt')e.disabled=ro});
  renderDerived();
@@ -1095,10 +1111,40 @@ function renderSlots(){
   '<div class="acts"><a class="btn main" id="go_'+s.k+'" target="_blank" rel="noopener">Zoek upgrade</a><button id="cp_'+s.k+'" data-k="'+s.k+'">Kopieer link</button></div>'+
   (bs.u?'<div class="uniq" id="u_'+s.k+'"></div>':'')+'</article>'}).join('');
 }
+function flaskQuery(c,f,it){
+ const q={status:{option:c.o.status||'securable'},stats:[{type:'and',filters:[]}]};
+ const tf={category:{option:f.cat}};
+ if(it.uniq&&it.name){q.name=it.name;tf.rarity={option:'unique'}}
+ else if(it.base)q.type=it.base;
+ q.filters=tradeFilters(c,{type_filters:{filters:tf}});
+ return q;
+}
+function renderFlasks(){
+ const c=active();const el=$('flasks');if(!c||!el)return;const b=getBuild(c.build);const bf=b.flasks||{};const fl=c.flasks||{};
+ el.innerHTML=FLASKS.map(f=>{const it=fl[f.k]||{};const bs=bf[f.k]||{};
+  return '<article class="slot" data-fk="'+f.k+'"><h3>'+esc(f.n)+'</h3>'+
+  (bs.goal?'<p class="goal">'+esc(bs.goal)+'</p>':'')+
+  '<div><label for="fl_'+f.k+'_name">Huidig item</label><input id="fl_'+f.k+'_name" data-ff="name" value="'+esc(it.name||'')+'" placeholder="'+(f.cat==='flask.charm'?'Naam van je charm':'Naam van je flask')+'"></div>'+
+  '<div class="mini" style="grid-template-columns:minmax(0,1fr) auto;align-items:end"><div><label for="fl_'+f.k+'_base">Base</label><input id="fl_'+f.k+'_base" data-ff="base" value="'+esc(it.base||'')+'" placeholder="bijv. '+esc(f.ph)+'"></div><label class="chk" style="font-size:13px"><input type="checkbox" id="fl_'+f.k+'_uniq" data-ff="uniq"'+(it.uniq?' checked':'')+'> Unique</label></div>'+
+  '<div><label for="fl_'+f.k+'_mods">Mods</label><textarea id="fl_'+f.k+'_mods" class="flmods" data-ff="mods" placeholder="bijv. 44% increased Amount Recovered">'+esc(it.mods||'')+'</textarea></div>'+
+  '<div class="acts"><a class="btn main" id="flgo_'+f.k+'" target="_blank" rel="noopener">Zoek op trade</a>'+(bs.u?'<a class="btn" id="flu_'+f.k+'" target="_blank" rel="noopener">'+esc(bs.u.name)+'</a>':'')+'</div></article>'}).join('');
+ const ro=!!viewing;el.querySelectorAll('input,textarea').forEach(e=>e.disabled=ro);
+ updateFlaskLinks();
+}
+let flaskSeq=0;
+async function updateFlaskLinks(){
+ const c=active();if(!c)return;const seq=++flaskSeq;const bf=getBuild(c.build).flasks||{};const fl=c.flasks||{};
+ for(const f of FLASKS){
+  const url=await tradeUrl(flaskQuery(c,f,fl[f.k]||{}),c.o.league);if(seq!==flaskSeq)return;
+  const a=$('flgo_'+f.k);if(a)a.href=url||'https://pathofexile2.com/trade';
+  const bs=bf[f.k];const ua=$('flu_'+f.k);
+  if(bs&&bs.u&&ua){const uu=await tradeUrl(flaskQuery(c,f,{uniq:true,name:bs.u.name}),c.o.league);if(seq!==flaskSeq)return;ua.href=uu||'https://pathofexile2.com/trade'}
+ }
+}
 let linkSeq=0;
 async function renderDerived(){
  const c=active();if(!c)return;
- renderGaps();renderRoute();renderGemTargets();renderBuyList();renderPlan();
+ renderGaps();renderRoute();renderGemTargets();renderBuyList();renderPlan();updateFlaskLinks();
  const seq=++linkSeq;const b=getBuild(c.build);
  for(const s of SLOTS){
   const {q,needs}=buildQuery(c,s);
@@ -1153,7 +1199,7 @@ function onChange(e){
  if(id==='c_name'){c.name=t.value;renderSelect()}
  else if(id==='c_level'){c.level=num(t.value);renderSelect()}
  else if(id==='c_public')c.public=t.checked;
- else if(id==='c_build'){c.build=t.value;const b=getBuild(c.build);c.t={...b.t};TF.forEach(k=>$('t_'+k).value=c.t[k]);if(b.wcat){c.wcat=b.wcat;$('c_wcat').value=c.wcat}renderSlots()}
+ else if(id==='c_build'){c.build=t.value;const b=getBuild(c.build);c.t={...b.t};TF.forEach(k=>$('t_'+k).value=c.t[k]);if(b.wcat){c.wcat=b.wcat;$('c_wcat').value=c.wcat}renderSlots();renderFlasks()}
  else if(id==='c_wcat')c.wcat=t.value;
  else if(id==='c_ocat')c.ocat=t.value;
  else if(id.startsWith('c_')&&SF.includes(id.slice(2))){const k=id.slice(2);c.st[k]=t.value===''?'':num(t.value);if(t.value!==''&&c.pobLast&&c.pobLast[k]!=null){c.pobOff=c.pobOff||{};c.pobOff[k]=num(t.value)-num(c.pobLast[k])}}
@@ -1166,6 +1212,7 @@ function onChange(e){
  else if(id==='o_chaos')c.o.chaos=t.checked;
  else if(t.closest&&t.closest('.mygem')){const i=+t.closest('.mygem').dataset.gi;const g=c.gems[i];if(!g)return;if(t.dataset.gs!=null){g.sup=g.sup||[];g.sup[+t.dataset.gs]=t.value}else if(t.dataset.gf==='skill')g.skill=t.value;else g[t.dataset.gf]=t.value===''?'':num(t.value);persist(c);renderGemTargets();renderBuyList();return}
  else if(t.dataset&&(t.dataset.pk||t.dataset.pu)){planInput(t);return}
+ else if(id.startsWith('fl_')){const k=t.closest('.slot').dataset.fk;const f=t.dataset.ff;c.flasks=c.flasks||{};const it=c.flasks[k]=c.flasks[k]||{};it[f]=f==='uniq'?t.checked:t.value;persist(c);updateFlaskLinks();return}
  else if(id.startsWith('g_')){const k=t.closest('.slot').dataset.k;const f=t.dataset.f;c.gear[k]=c.gear[k]||{};c.gear[k][f]=f==='name'?t.value:(t.value===''?'':num(t.value))}
  else return;
  persist(c);renderDerived();
