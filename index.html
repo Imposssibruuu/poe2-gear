@@ -419,8 +419,11 @@ const BUILDS={
    ring2:{goal:'Life, resistances, Dex, mana leech.'}
   },
   flasks:{
-   life:{goal:'Ultimate Life Flask met meer recovery of instant recovery.'},
-   mana:{goal:"Lavianga's Spirits: geeft constant mana, lost het mana-tekort van Sunder op.",u:{name:"Lavianga's Spirits"}}
+   life:{goal:'Ulf: Ultimate Life Flask (rare, mods naar keuze: recovery of instant).',u:{name:'Ultimate Life Flask',base:1}},
+   mana:{goal:"Ulf: Lavianga's Spirits. Geeft constant mana, lost het mana-tekort van Sunder op.",u:{name:"Lavianga's Spirits"}},
+   charm1:{goal:'Ulf: The Fall of the Axe (Silver Charm). Onslaught, en slows doen niks.',u:{name:'The Fall of the Axe'}},
+   charm2:{goal:'Ulf: Rite of Passage (Golden Charm). Rarity en een Azmeri-spirit bij rares en uniques.',u:{name:'Rite of Passage'}},
+   charm3:{goal:'Niet in Ulf\'s build: vrij slot, bijv. een Stone Charm (cannot be stunned) of een res-charm.'}
   }},
  general:{name:'Algemeen / nieuwe character',wcat:'weapon.twomace',t:{buffer:0,chaos:0,spirit:0,life:0,str:0,dex:0,int:0},ms:[],gems:[],slots:{}}
 };
@@ -1138,7 +1141,7 @@ async function updateFlaskLinks(){
   const url=await tradeUrl(flaskQuery(c,f,fl[f.k]||{}),c.o.league);if(seq!==flaskSeq)return;
   const a=$('flgo_'+f.k);if(a)a.href=url||'https://pathofexile2.com/trade';
   const bs=bf[f.k];const ua=$('flu_'+f.k);
-  if(bs&&bs.u&&ua){const uu=await tradeUrl(flaskQuery(c,f,{uniq:true,name:bs.u.name}),c.o.league);if(seq!==flaskSeq)return;ua.href=uu||'https://pathofexile2.com/trade'}
+  if(bs&&bs.u&&ua){const uu=await tradeUrl(flaskQuery(c,f,bs.u.base?{base:bs.u.name}:{uniq:true,name:bs.u.name}),c.o.league);if(seq!==flaskSeq)return;ua.href=uu||'https://pathofexile2.com/trade'}
  }
 }
 let linkSeq=0;
