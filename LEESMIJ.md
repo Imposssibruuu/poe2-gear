@@ -91,6 +91,20 @@ De app vult je level, stats (life, Spirit, attributes, resistances) en je gear p
    - **Maxroll:** in de build-planner via de exportknop naar Path of Building.
 3. Klik **Build importeren**. Pas daarna in "Build bewerken" alles aan (doelen, route, gear per slot, gems) en klik **Gebruik voor huidig character**.
 
+## Prijscheck aanzetten (Cloudflare Worker)
+
+De app mag de trade-site niet rechtstreeks uitlezen. Daarvoor staat er een klein tussenstation klaar in `worker/price-proxy.js`. Zonder Worker werkt de rest van de app gewoon.
+
+Let op: de Worker gebruikt de trade-API van de site zelf, en die hoort niet bij de officieel ondersteunde API van GGG. Volgens hun [developer docs](https://www.pathofexile.com/developer/docs) valt dat buiten de voorwaarden. De app zoekt daarom alleen als je op een knop drukt, met tussenpozen.
+
+1. Maak een account op <https://dash.cloudflare.com/sign-up>.
+2. Ga naar **Workers & Pages → Create application → Create Worker** en klik **Deploy**.
+3. Open de code van de Worker in het dashboard, vervang alles door de inhoud van `worker/price-proxy.js` en deploy opnieuw.
+4. Kopieer de URL die eindigt op `workers.dev`.
+5. Open in de app bij **Gear per slot** het blok **Prijscheck**, plak de URL en klik **Test verbinding**.
+
+De URL in de app geldt alleen voor dat apparaat. Voor alle spelers tegelijk: zet hem in `index.html` bij `PRICE_URL` en verhoog `CACHE` in `sw.js`.
+
 ## De app later bijwerken
 
 Krijg je een nieuwe versie van de bestanden, upload ze dan opnieuw in je GitHub-repository (**Add file → Upload files**, bestaande bestanden worden overschreven). **Let op:** overschrijf `firebase-config.js` niet met een lege versie, anders moet je je gegevens opnieuw invullen. Staat er in een update een nieuwe `firestore.rules`, plak die dan ook opnieuw in Firebase (stap 4).

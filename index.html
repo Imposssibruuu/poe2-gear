@@ -198,6 +198,14 @@ details.pob textarea{min-height:90px;font-size:13px}
 .plan .row button{min-height:32px;padding:4px 10px;font-size:13px}
 .badge{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--gold);color:#140e09;font-family:system-ui,sans-serif;font-weight:700}
 .slot.up1{border-color:var(--gold)}
+.price{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:14px}
+.price button{min-height:36px;padding:6px 12px;font-size:14px}
+.price b{color:var(--gold)}
+.price .low{flex-basis:100%;font-size:13px;color:var(--mute)}
+.price .err{color:var(--ember)}
+.noprice .price,.noprice #divLive{display:none}
+#pcBox{margin-bottom:14px;padding-block:4px}
+#pcBox summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--gold);font-weight:600}
 #planBox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
 #planBox h3{font-size:20px;margin:0 0 6px}
 #planTbl{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
@@ -221,6 +229,14 @@ details.pob textarea{min-height:90px;font-size:13px}
     <label class="chk"><input type="checkbox" id="o_wear"> Alleen wat ik kan dragen</label>
     <label class="chk"><input type="checkbox" id="o_chaos"> Chaos res meenemen</label>
   </div>
+  <details class="card" id="pcBox">
+    <summary id="pcState">Prijscheck</summary>
+    <label for="pcUrl">URL van de Cloudflare Worker</label>
+    <input id="pcUrl" type="url" placeholder="https://poe2-prijzen.jouwnaam.workers.dev" autocomplete="off">
+    <p class="hint">Geldt voor dit apparaat. Zonder URL werkt de rest van de app gewoon door. Hoe je de Worker online zet, staat in LEESMIJ.md.</p>
+    <p class="acts" style="margin:10px 0"><button id="pcTest">Test verbinding</button></p>
+    <p class="hint" id="pcMsg" role="status"></p>
+  </details>
   <div id="planBox">
     <h3>Upgradeplan</h3>
     <p class="hint" style="margin:0">De app verdeelt de doelen van je build (resistances, attributes, Spirit, life) over je gear. Per slot zie je onder <b>Plan</b> welke stats een upgrade moet hebben. Pas je een getal aan, dan staat het vast (goudkleurig) en rekent de app de andere slots opnieuw uit. Zet een slot op <b>Unique</b> als daar een vaste unique komt.</p>
@@ -302,6 +318,7 @@ details.pob textarea{min-height:90px;font-size:13px}
       <select id="sellFilter" style="width:auto"><option value="open">Alles behalve verkocht</option><option value="all">Alles</option><option value="sell">Alleen te koop</option><option value="craft">Alleen craften</option><option value="keep">Alleen houden</option><option value="sold">Alleen verkocht</option></select>
       <label for="divRate" style="margin:0 0 0 8px">1 div =</label>
       <input id="divRate" type="number" min="1" style="width:6em"> <span class="hint" style="margin:0">ex</span>
+      <button id="divLive" class="ghost">Live koers</button><span class="hint" id="divMsg" role="status" style="margin:0"></span>
     </div>
     <div id="sellList"></div>
     <p class="acts ownonly" style="margin-top:10px"><button id="sellAdd">+ Item toevoegen</button></p>
@@ -373,6 +390,8 @@ import { GEMS } from './gems.js';
 {
 const LEAGUE='Conquerors of Wraeclast';
 const BASE='https://pathofexile2.com/trade/search/poe2/';
+// URL van de Cloudflare Worker (worker/price-proxy.js) voor alle spelers. Leeg = prijscheck uit, tenzij iemand zelf een URL invult in de app.
+const PRICE_URL='';
 const FB='https://www.gstatic.com/firebasejs/10.12.2/';
 const SUR='explicit.stat_2267564181';
 const LIFE='explicit.stat_3299347043';
@@ -610,6 +629,71 @@ function tradeFilters(c,extra){
  if(c.o.pmax!==''&&c.o.pmax!=null){const p={max:num(c.o.pmax)};if(c.o.cur)p.option=c.o.cur;tf.price=p}
  if(Object.keys(tf).length)f.trade_filters={filters:tf};
  return Object.assign(f,extra||{});
+}
+
+/* ---------- prijscheck (via de Cloudflare Worker) ----------
+   Elke prijsknop heeft een sleutel; priceQ onthoudt welke zoekopdracht daarbij hoort. Resultaten hangen aan de
+   zoekopdracht zelf: verandert je plan of filter, dan verdwijnt de oude prijs vanzelf. */
+const PRICE_TTL=600000,PRICE_GAP=4000;
+const priceQ=new Map(),priceRes=new Map();
+let priceChain=Promise.resolve(),priceNext=0;
+function cleanPriceUrl(v){
+ v=String(v||'').trim();if(!v)return '';
+ if(!/^[a-z]+:\/\//i.test(v))v='https://'+v;
+ try{const u=new URL(v);return u.protocol==='https:'||(u.protocol==='http:'&&u.hostname==='localhost')?u.origin:''}catch(e){return ''}
+}
+function priceUrl(){let own='';try{own=localStorage.getItem('poe2gp_priceurl')||''}catch(e){}return cleanPriceUrl(own)||cleanPriceUrl(PRICE_URL)}
+function renderPriceState(){const on=!!priceUrl();document.body.classList.toggle('noprice',!on);$('pcState').textContent='Prijscheck: '+(on?'aan':'uit (nog geen URL)');$('pcTest').disabled=!on}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// Eén aanvraag tegelijk, met tussenpozen, zodat de trade-site ons niet blokkeert.
+function priceCall(path,body){
+ const run=async()=>{
+  const url=priceUrl();if(!url)throw new Error('Vul eerst de URL van de Worker in.');
+  const left=priceNext-Date.now();
+  if(left>PRICE_GAP)throw new Error('De trade-site vraagt om even te wachten. Probeer het over '+Math.ceil(left/1000)+' seconden opnieuw.');
+  if(left>0)await wait(left);
+  let r,d;
+  try{r=await fetch(url+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});d=await r.json()}
+  catch(e){throw new Error('Geen antwoord van de prijs-Worker. Controleer de URL en je internet.')}
+  if(!d.cached)priceNext=Date.now()+PRICE_GAP;
+  if(r.status===429){const sec=Math.max(5,num(d.retryAfter)||60);priceNext=Date.now()+sec*1000;throw new Error('Te veel zoekopdrachten. Probeer het over '+sec+' seconden opnieuw.')}
+  if(!r.ok||d.error){const m=d.error&&d.error.message||d.error;throw new Error('De trade-site gaf een fout'+(typeof m==='string'?': '+m:'')+'.')}
+  return d;
+ };
+ const p=priceChain.then(run);priceChain=p.catch(()=>{});return p;
+}
+const PCUR={exalted:'ex',divine:'div'};
+const fmtPrice=p=>(Math.round(p.amount*100)/100)+' '+(PCUR[p.currency]||p.currency);
+const priceBox=key=>'<div class="price" id="pr_'+esc(key)+'"></div>';
+function setPrice(key,q,league){league=league||LEAGUE;priceQ.set(key,{id:JSON.stringify([league,q]),q,league});paintPrice(key)}
+function paintPrice(key){
+ const el=$('pr_'+key),e=priceQ.get(key);if(!el||!e)return;
+ let r=priceRes.get(e.id);if(r&&!r.busy&&Date.now()-r.t>PRICE_TTL){priceRes.delete(e.id);r=null}
+ const btn=t=>'<button data-pc="'+esc(key)+'"'+(r&&r.busy?' disabled':'')+'>'+t+'</button>';
+ if(!r){el.innerHTML=btn('Prijscheck');return}
+ if(r.busy){el.innerHTML=btn('Prijs zoeken…');return}
+ if(r.err){el.innerHTML=btn('Opnieuw proberen')+'<span class="err">'+esc(r.err)+'</span>';return}
+ const at=new Date(r.t).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'});
+ const ps=(r.d.prices||[]).filter(p=>p.amount!=null&&p.currency);
+ if(!ps.length){el.innerHTML='<span>'+(r.d.total?'Wel aanbod, maar zonder prijs.':'Niets te koop met deze eisen.')+'</span><span class="low">Gecheckt om '+at+'</span>';return}
+ // De trade-site sorteert al op waarde, dus de middelste prijs klopt ook als er verschillende munten tussen staan.
+ const mid=ps[Math.floor((ps.length-1)/2)];
+ el.innerHTML='<span>Vanaf <b>'+esc(fmtPrice(ps[0]))+'</b></span>'+(ps.length>2?'<span>Midden <b>'+esc(fmtPrice(mid))+'</b></span>':'')+
+  '<span class="low">'+esc(ps.map(fmtPrice).join(' · '))+'<br>'+(r.d.total>ps.length?ps.length+' goedkoopste van '+esc(r.d.total):ps.length+' te koop')+' · gecheckt om '+at+'</span>';
+}
+function paintPrices(id){for(const [k,e] of priceQ)if(e.id===id)paintPrice(k)}
+async function checkPrice(key){
+ const e=priceQ.get(key);if(!e)return;const old=priceRes.get(e.id);if(old&&old.busy)return;
+ priceRes.set(e.id,{busy:true});paintPrices(e.id);
+ try{const d=await priceCall('/search',{league:e.league,query:e.q});priceRes.set(e.id,{d,t:Date.now()-num(d.age)*1000})}
+ catch(err){priceRes.set(e.id,{err:err.message,t:Date.now()})}
+ paintPrices(e.id);
+}
+async function liveDivRate(league){
+ const d=await priceCall('/exchange',{league:league||LEAGUE,have:['exalted'],want:['divine']});
+ const v=(d.offers||[]).filter(o=>o.currency==='exalted'&&o.price>0).map(o=>o.price).sort((a,b)=>a-b);
+ if(!v.length)throw new Error('Geen koers gevonden voor deze league.');
+ return Math.round(v[Math.floor((v.length-1)/2)]);
 }
 
 /* ---------- berekeningen ---------- */
@@ -939,10 +1023,11 @@ async function renderBuyList(){
   notes.push('voor '+r.skills.join(', '));
   const isDone=done.has(r.k);
   out.push('<div class="buyrow'+(isDone?' done':'')+'"><input type="checkbox" data-buy="'+esc(r.name)+'"'+(isDone?' checked':'')+(viewing?' disabled':'')+' aria-label="'+esc(r.name)+' gekocht">'+
-   '<div class="nm">'+esc(r.name)+(r.lineage?'<span class="buytag">lineage</span>':'')+'<small>'+esc(notes.join(' · '))+'</small></div>'+
+   '<div class="nm">'+esc(r.name)+(r.lineage?'<span class="buytag">lineage</span>':'')+'<small>'+esc(notes.join(' · '))+'</small>'+(link?priceBox('b_'+r.k.replace(/[^a-z0-9]+/g,'_')):'')+'</div>'+
    '<div class="cnt">'+r.miss+'× kopen'+(r.have?' (heb '+r.have+'/'+r.need+')':'')+(link?'<a target="_blank" rel="noopener" href="'+esc(link)+'">trade</a>':'')+'</div></div>');
  }
  el.innerHTML=out.join('');
+ for(const r of vis)if(r.onTrade)setPrice('b_'+r.k.replace(/[^a-z0-9]+/g,'_'),gemQuery(c,r.name),c.o.league);
 }
 function buyListText(c){
  const rows=buyListData(c)||[];const done=new Set((c.buyDone||[]).map(s=>s.toLowerCase()));
@@ -1165,7 +1250,7 @@ function renderSlots(){
   (fields.length?'<div class="mini">'+fields.map(f=>'<div><label for="g_'+s.k+'_'+f+'">'+STATL[f]+'</label><input id="g_'+s.k+'_'+f+'" data-f="'+f+'" type="number" inputmode="numeric" value="'+esc(it[f]??'')+'"></div>').join('')+'</div>':'')+
   (s.k==='weapon'?'':'<div class="plan"><h4>Plan voor de upgrade<label class="chk" style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pu_'+s.k+'" data-pu="'+s.k+'"> Unique</label></h4><div class="mini">'+PF.filter(f=>(f!=='ms'||s.ms)&&(f!=='spirit'||s.spirit)&&(f==='life'||!SUFF.includes(f)||['fire','cold','light','chaos'].includes(f)||s.attrs.includes(f))).map(f=>'<div><label for="p_'+s.k+'_'+f+'">'+STATL[f]+'</label><input id="p_'+s.k+'_'+f+'" data-pk="'+s.k+'" data-pf="'+f+'" type="number" inputmode="numeric"></div>').join('')+'</div></div>')+
   '<div><label>Zoekt naar</label><div class="need" id="need_'+s.k+'"></div></div>'+
-  '<div class="acts"><a class="btn main" id="go_'+s.k+'" target="_blank" rel="noopener">Zoek upgrade</a><button id="cp_'+s.k+'" data-k="'+s.k+'">Kopieer link</button></div>'+
+  '<div class="acts"><a class="btn main" id="go_'+s.k+'" target="_blank" rel="noopener">Zoek upgrade</a><button id="cp_'+s.k+'" data-k="'+s.k+'">Kopieer link</button></div>'+priceBox('s_'+s.k)+
   (bs.u?'<div class="uniq" id="u_'+s.k+'"></div>':'')+'</article>'}).join('');
 }
 function flaskQuery(c,f,it){
@@ -1184,7 +1269,7 @@ function renderFlasks(){
   '<div><label for="fl_'+f.k+'_name">Huidig item</label><input id="fl_'+f.k+'_name" data-ff="name" value="'+esc(it.name||'')+'" placeholder="'+(f.cat==='flask.charm'?'Naam van je charm':'Naam van je flask')+'"></div>'+
   '<div class="mini" style="grid-template-columns:minmax(0,1fr) auto;align-items:end"><div><label for="fl_'+f.k+'_base">Base</label><input id="fl_'+f.k+'_base" data-ff="base" value="'+esc(it.base||'')+'" placeholder="bijv. '+esc(f.ph)+'"></div><label class="chk" style="font-size:13px"><input type="checkbox" id="fl_'+f.k+'_uniq" data-ff="uniq"'+(it.uniq?' checked':'')+'> Unique</label></div>'+
   '<div><label for="fl_'+f.k+'_mods">Mods</label><textarea id="fl_'+f.k+'_mods" class="flmods" data-ff="mods" placeholder="bijv. 44% increased Amount Recovered">'+esc(it.mods||'')+'</textarea></div>'+
-  '<div class="acts"><a class="btn main" id="flgo_'+f.k+'" target="_blank" rel="noopener">Zoek op trade</a>'+(bs.u?'<a class="btn" id="flu_'+f.k+'" target="_blank" rel="noopener">'+esc(bs.u.name)+'</a>':'')+'</div></article>'}).join('');
+  '<div class="acts"><a class="btn main" id="flgo_'+f.k+'" target="_blank" rel="noopener">Zoek op trade</a>'+(bs.u?'<a class="btn" id="flu_'+f.k+'" target="_blank" rel="noopener">'+esc(bs.u.name)+'</a>':'')+'</div>'+priceBox('f_'+f.k)+(bs.u?'<div class="price">'+esc(bs.u.name)+':</div>'+priceBox('fu_'+f.k):'')+'</article>'}).join('');
  const ro=!!viewing;el.querySelectorAll('input,textarea').forEach(e=>e.disabled=ro);
  updateFlaskLinks();
 }
@@ -1192,10 +1277,11 @@ let flaskSeq=0;
 async function updateFlaskLinks(){
  const c=active();if(!c)return;const seq=++flaskSeq;const bf=getBuild(c.build).flasks||{};const fl=c.flasks||{};
  for(const f of FLASKS){
-  const url=await tradeUrl(flaskQuery(c,f,fl[f.k]||{}),c.o.league);if(seq!==flaskSeq)return;
+  const fq=flaskQuery(c,f,fl[f.k]||{});const url=await tradeUrl(fq,c.o.league);if(seq!==flaskSeq)return;
+  setPrice('f_'+f.k,fq,c.o.league);
   const a=$('flgo_'+f.k);if(a)a.href=url||'https://pathofexile2.com/trade';
   const bs=bf[f.k];const ua=$('flu_'+f.k);
-  if(bs&&bs.u&&ua){const uu=await tradeUrl(flaskQuery(c,f,bs.u.base?{base:bs.u.name}:{uniq:true,name:bs.u.name}),c.o.league);if(seq!==flaskSeq)return;ua.href=uu||'https://pathofexile2.com/trade'}
+  if(bs&&bs.u&&ua){const uq=flaskQuery(c,f,bs.u.base?{base:bs.u.name}:{uniq:true,name:bs.u.name});const uu=await tradeUrl(uq,c.o.league);if(seq!==flaskSeq)return;setPrice('fu_'+f.k,uq,c.o.league);ua.href=uu||'https://pathofexile2.com/trade'}
  }
 }
 let linkSeq=0;
@@ -1208,8 +1294,9 @@ async function renderDerived(){
   const nd=$('need_'+s.k);if(nd)nd.innerHTML=needs.length?needs.map(([cl,t])=>'<span class="chip '+cl+'">'+esc(t)+'</span>').join(''):'<span class="chip">Alleen categorie en level</span>';
   const url=await tradeUrl(q,c.o.league);if(seq!==linkSeq)return;
   const a=$('go_'+s.k);if(a){a.href=url||'https://pathofexile2.com/trade';a.dataset.url=url||''}
+  setPrice('s_'+s.k,q,c.o.league);
   const bs=b.slots[s.k];const ue=$('u_'+s.k);
-  if(bs&&bs.u&&ue){const links=[];for(const u of bs.u){const uu=await tradeUrl(uniqueQuery(c,u),c.o.league);if(seq!==linkSeq)return;links.push('<a class="btn" target="_blank" rel="noopener" href="'+esc(uu||'')+'">'+esc(u.l)+'</a>')}ue.innerHTML=links.join('')}
+  if(bs&&bs.u&&ue){const links=[];const keys=[];for(const [i,u] of bs.u.entries()){const uu=await tradeUrl(uniqueQuery(c,u),c.o.league);if(seq!==linkSeq)return;links.push('<a class="btn" target="_blank" rel="noopener" href="'+esc(uu||'')+'">'+esc(u.l)+'</a>'+priceBox('u_'+s.k+'_'+i));keys.push(['u_'+s.k+'_'+i,uniqueQuery(c,u)])}ue.innerHTML=links.join('');keys.forEach(([k,uq])=>setPrice(k,uq,c.o.league))}
  }
 }
 function gapRow(label,val,target,suffix,note,cls){
@@ -1252,6 +1339,7 @@ function onChange(e){
  if(id==='pName'){try{localStorage.setItem('poe2gp_name',t.value.slice(0,40))}catch(err){}clearTimeout(saveTimers._n);saveTimers._n=setTimeout(()=>chars.forEach(c=>writeRemote(c)),1200);return}
  if(id==='buyShowDone'){renderBuyList();return}
  if(id==='sellFilter'){renderSell();return}
+ if(id==='pcUrl'){try{localStorage.setItem('poe2gp_priceurl',t.value.trim())}catch(err){}renderPriceState();$('pcMsg').textContent=t.value.trim()&&!cleanPriceUrl(t.value)?'Dit is geen geldige https-URL.':'';return}
  if(id==='divRate'){const v=Number(t.value);if(v>0){try{localStorage.setItem('poe2gp_divrate',String(v))}catch(err){}}clearTimeout(saveTimers._dr);saveTimers._dr=setTimeout(renderSellSum,400);return}
  const c=cur;if(!c||viewing)return;
  if(id==='c_notes'){c.notes=t.value;persist(c);return}
@@ -1285,7 +1373,16 @@ function addChar(c){chars.push(c);cur=c;viewing=null;tab='mine';persist(c);$('ne
 document.addEventListener('click',async e=>{
  const t=e.target.closest('button');if(!t)return;
  const id=t.id;
- if(id==='planFromBuild')planFromBuild();
+ if(t.dataset.pc)checkPrice(t.dataset.pc);
+ else if(id==='pcTest'||id==='divLive'){
+  const msg=$(id==='pcTest'?'pcMsg':'divMsg');const c=active();t.disabled=true;msg.textContent='Koers ophalen…';
+  try{const v=await liveDivRate(c&&c.o.league);
+   if(id==='pcTest')msg.textContent='Verbinding werkt. 1 div is nu ongeveer '+v+' ex.';
+   else{try{localStorage.setItem('poe2gp_divrate',String(v))}catch(err){}$('divRate').value=v;renderSellSum();msg.textContent='Bijgewerkt.'}}
+  catch(err){msg.textContent=err.message}
+  t.disabled=false;renderPriceState();
+ }
+ else if(id==='planFromBuild')planFromBuild();
  else if(id==='planReset')planReset();
  else if(id==='loginBtn')login();
  else if(id==='logoutBtn')logout();
@@ -1357,6 +1454,8 @@ $('gemList').innerHTML=GEMS.map(n=>'<option value="'+esc(n)+'">').join('');
 chars=localLoad();cur=chars[0]||null;
 chars.forEach(c=>{if(!Array.isArray(c.gems))c.gems=[]});
 customBuilds=buildsLocalLoad();
+try{$('pcUrl').value=localStorage.getItem('poe2gp_priceurl')||''}catch(e){}
+renderPriceState();
 renderSelect();if(cur)renderForm();
 setSave(fbReady?'Verbinden…':'Op dit apparaat bewaard');
 renderOthers();
