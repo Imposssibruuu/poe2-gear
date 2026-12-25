@@ -11,7 +11,7 @@ Live: https://imposssibruuu.github.io/poe2-gear/ (GitHub Pages, deploy ±1 min n
 - `worker/price-proxy.js`: Cloudflare Worker (POST /search en /exchange naar de PoE2 trade-API, 10 min cache, CORS alleen voor de planner). Nog niet gedeployed/gekoppeld.
 
 ## Wat de app kan
-Characters (leeg, of nieuw uit een ingeladen build; PoB-import; de ingebouwde Titan-build is alleen zichtbaar voor characters die hem al gebruiken), stats + "Wat mis je nog", gear per slot met doel en trade-links,
+Characters (leeg, of nieuw uit een ingeladen build; PoB-import; Titan staat als opgeslagen build in de lijst; een build inladen wijzigt nooit vanzelf een bestaand character), stats + "Wat mis je nog", gear per slot met doel en trade-links,
 flasks & charms (tips uit Ulf's build), gems + kooplijst supports, doelbuilds + build-editor (incl. flasks/charms), build inladen via PoB-code of .build-bestand (Mobalytics "Download Build File"), lijst "Gear uit je build" met prijs/alternatief/stats opvangen (`bgCompute`), build-route,
 verkooplijst & notities per character, characters van anderen bekijken/kopiëren, admin-spelerslijst, back-up.
 

@@ -93,6 +93,8 @@ De app vult je level, stats (life, Spirit, attributes, resistances) en je gear p
 3. Kies wat je met de build wilt: een nieuw character maken (standaard), op je huidige character zetten of alleen bewaren.
 4. Klik **Build inladen**. Je komt dan bij **Gear uit je build**. Aanpassen kan bij "Build bewerken".
 
+Bij **Opgeslagen builds** staan al je builds, ook Titan. Daar maak je er een nieuw character van, of zet je de build op je huidige character. Een bestaand character verandert alleen als je dat zelf aanklikt.
+
 Alleen een link plakken werkt niet: de [voorwaarden van Mobalytics](https://mobalytics.gg/terms/) staan automatisch uitlezen niet toe.
 
 ## Gear uit je build

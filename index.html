@@ -346,6 +346,9 @@ details.pob textarea{min-height:90px;font-size:13px}
 .bgem{display:grid;grid-template-columns:minmax(0,12em) 5em minmax(0,1fr) auto;gap:8px;align-items:end;padding:6px 0;border-bottom:1px solid #2a221b}
 @media(max-width:700px){.bgem{grid-template-columns:minmax(0,1fr) 5em}.bgem>div:nth-child(3){grid-column:1/-1}}
 #bRoute{min-height:110px}
+.bsave{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid #2a221b}
+.bsave b{flex:1 1 14em;overflow-wrap:anywhere}
+.bsave button{font-size:14px;padding:8px 12px;min-height:40px}
 </style>
 <section class="wrap" id="buildSec" hidden>
   <h2 style="font-size:26px;margin-bottom:6px">Doelbuilds</h2>
@@ -368,6 +371,12 @@ details.pob textarea{min-height:90px;font-size:13px}
     <p class="hint"><b>Andere bronnen:</b> Op Maxroll in de build-planner via de exportknop naar Path of Building. Een build die je zelf in PoB hebt: Import/Export Build → Generate → Copy.</p>
     <p class="acts"><button id="nb_go" class="main">Build inladen</button><button id="nb_copy" class="ghost">Kopieer gekozen build om aan te passen</button></p>
     <p class="hint" id="nb_msg"></p>
+  </div>
+  <div class="card" id="bSaved">
+    <h3 style="font-size:18px;margin-bottom:6px">Opgeslagen builds</h3>
+    <p class="hint" style="margin:0">Een character verandert pas als je hier een build voor dat character aanklikt.</p>
+    <div id="bList"></div>
+    <p class="hint" id="bMsg" role="status"></p>
   </div>
   <div class="card" id="bEdit">
     <div class="grid" style="align-items:end">
@@ -1029,9 +1038,7 @@ function parsePobGems(doc){
 /* ---------- eigen doelbuilds ---------- */
 let customBuilds={},otherBuilds={},unsubBuilds=null;
 const getBuild=id=>BUILDS[id]||customBuilds[id]||otherBuilds[id]||BUILDS.general;
-// De ingebouwde Titan-build is alleen nog te kiezen als een character hem al gebruikt.
-const titanInUse=()=>chars.some(c=>c.build==='titan')||!!(viewing&&viewing.build==='titan');
-const buildOptions=()=>[...Object.entries(BUILDS).filter(([k])=>k!=='titan'||titanInUse()).map(([k,b])=>[k,b.name]),...Object.entries(customBuilds).map(([k,b])=>[k,b.name+' (eigen)'])];
+const buildOptions=()=>[...Object.entries(BUILDS).map(([k,b])=>[k,b.name]),...Object.entries(customBuilds).map(([k,b])=>[k,b.name+' (eigen)'])];
 function blankBuild(name){return {id:'b_'+uid(),name:name||'Nieuwe build',url:'',wcat:'',t:{buffer:0,chaos:30,spirit:0,life:0,str:0,dex:0,int:0},ms:[],gems:[],slots:{}}}
 function buildsLocalSave(){try{localStorage.setItem('poe2gp_builds',JSON.stringify(customBuilds))}catch(e){}}
 function buildsLocalLoad(){try{return JSON.parse(localStorage.getItem('poe2gp_builds')||'{}')}catch(e){return {}}}
@@ -1161,13 +1168,19 @@ function fileToBuild(txt,name,url){
  b.t.spirit=b.gems.reduce((a,g)=>a+g.sp,0);
  return {b,skipped,unk};
 }
+const savedBuilds=()=>[...Object.entries(BUILDS).filter(([k])=>k!=='general'),...Object.entries(customBuilds)];
+const idOfBuild=b=>b.id||Object.keys(BUILDS).find(k=>BUILDS[k]===b);
+function renderBuildList(){
+ $('bList').innerHTML=savedBuilds().map(([k,b])=>{const on=cur&&cur.build===k;return '<div class="bsave"><b>'+esc(b.name)+(on?'<span class="buytag">in gebruik</span>':'')+'</b><button data-bnew="'+esc(k)+'">Nieuw character</button>'+
+  (cur&&!on?'<button class="ghost" data-bcur="'+esc(k)+'">Zet op '+esc(cur.name||'huidig character')+'</button>':'')+'</div>'}).join('');
+}
 function charFromBuild(b,lvl){
- const c=blankChar();c.name=b.name.replace(/ \(import\)$/,'');c.level=clampN(Math.round(num(lvl)||num(b.lvl)||1),1,100);
- c.build=b.id;c.t={...b.t};if(b.wcat)c.wcat=b.wcat;if(b.ocat)c.ocat=b.ocat;
+ const c=blankChar();c.name=b.name.replace(/ \((import|Ulfhednar, 1\.0)\)$/,'');c.level=clampN(Math.round(num(lvl)||num(b.lvl)||1),1,100);
+ c.build=idOfBuild(b);c.t={...b.t};if(b.wcat)c.wcat=b.wcat;if(b.ocat)c.ocat=b.ocat;
  addChar(c);
 }
 function useBuild(b){
- cur.build=b.id;cur.t={...b.t};if(b.wcat)cur.wcat=b.wcat;if(b.ocat)cur.ocat=b.ocat;persist(cur);renderForm();
+ cur.build=idOfBuild(b);cur.t={...b.t};if(b.wcat)cur.wcat=b.wcat;if(b.ocat)cur.ocat=b.ocat;persist(cur);renderForm();
 }
 
 /* ---------- gear uit de build: kopen, te duur, en stats opvangen ---------- */
@@ -1312,6 +1325,7 @@ function parseRoute(txt){
 }
 let editId=null;
 function renderBuildEditor(){
+ renderBuildList();
  const opts=Object.entries(customBuilds).map(([k,b])=>[k,b.name]);
  const sel=$('be_sel');
  if(!opts.length){sel.innerHTML='<option value="">Nog geen eigen builds</option>';$('be_body').innerHTML='<p class="hint">Importeer hierboven een build, of kopieer een bestaande build om aan te passen.</p>';$('be_linkbox').innerHTML='';return}
@@ -1496,7 +1510,7 @@ function onChange(e){
  if(id==='c_name'){c.name=t.value;renderSelect()}
  else if(id==='c_level'){c.level=num(t.value);renderSelect()}
  else if(id==='c_public')c.public=t.checked;
- else if(id==='c_build'){c.build=t.value;const b=getBuild(c.build);c.t={...b.t};TF.forEach(k=>$('t_'+k).value=c.t[k]);if(b.wcat){c.wcat=b.wcat;$('c_wcat').value=c.wcat}if(b.ocat){c.ocat=b.ocat;$('c_ocat').value=c.ocat}renderSlots();renderFlasks()}
+ else if(id==='c_build'){c.build=t.value;const b=getBuild(c.build);c.t={...b.t};TF.forEach(k=>$('t_'+k).value=c.t[k]);if(b.wcat){c.wcat=b.wcat;$('c_wcat').value=c.wcat}if(b.ocat){c.ocat=b.ocat;$('c_ocat').value=c.ocat}renderSlots();renderFlasks();renderBuildList()}
  else if(id==='c_wcat')c.wcat=t.value;
  else if(id==='c_ocat')c.ocat=t.value;
  else if(id.startsWith('c_')&&SF.includes(id.slice(2))){const k=id.slice(2);c.st[k]=t.value===''?'':num(t.value);if(t.value!==''&&c.pobLast&&c.pobLast[k]!=null){c.pobOff=c.pobOff||{};c.pobOff[k]=num(t.value)-num(c.pobLast[k])}}
@@ -1557,6 +1571,8 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.bdel!=null&&customBuilds[editId]){customBuilds[editId].gems.splice(+t.dataset.bdel,1);persistBuild(customBuilds[editId]);renderBuildEditor();if(cur&&cur.build===editId)renderDerived()}
  else if(id==='be_use'&&cur&&customBuilds[editId]){useBuild(customBuilds[editId]);$('bgBox').scrollIntoView()}
  else if(id==='be_del'&&customBuilds[editId]){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Zeker? Klik nogmaals';return}await deleteBuild(editId);editId=null;renderBuildEditor();if(cur)renderForm()}
+ else if(t.dataset.bnew){charFromBuild(getBuild(t.dataset.bnew));$('bMsg').textContent='Nieuw character gemaakt: '+cur.name+'.';$('bgBox').scrollIntoView()}
+ else if(t.dataset.bcur&&cur){useBuild(getBuild(t.dataset.bcur));$('bMsg').textContent=(cur.name||'Je character')+' gebruikt nu '+getBuild(cur.build).name+'.';$('bgBox').scrollIntoView()}
  else if(id==='sellAdd'){const c=cur;if(!c||viewing)return;c.sell=c.sell||[];const it={id:uid(),name:'',note:'',price:1,cur:'ex',st:'sell'};c.sell.unshift(it);if($('sellFilter').value==='sold')$('sellFilter').value='open';persist(c);renderSell();const n=$('sl_'+it.id+'_name');if(n)n.focus()}
  else if(t.dataset.delsell){const c=cur;if(!c||viewing)return;c.sell=(c.sell||[]).filter(x=>x.id!==t.dataset.delsell);persist(c);renderSell()}
  else if(id==='newBtn')$('newPanel').hidden=!$('newPanel').hidden;
