@@ -287,6 +287,31 @@ details.pob textarea{min-height:90px;font-size:13px}
 </section>
 
 <style>
+.srow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,2fr) 5.5em 5.5em 7.5em auto;gap:8px;align-items:end;padding:8px 0;border-bottom:1px solid #2a221b}
+@media(max-width:760px){.srow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.srow>div:nth-child(2){grid-column:1/-1}}
+.srow.done{opacity:.55}
+.sellsum{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin:4px 0 10px}
+</style>
+<section class="wrap" id="sellSec" hidden style="padding-bottom:24px">
+  <h2 style="font-size:26px;margin-bottom:6px">Verkooplijst &amp; notities</h2>
+  <div class="card">
+    <p class="hint" style="margin:0 0 6px">Houd bij wat je wilt verkopen, craften of houden. Zet een prijs erbij zodat je weet wat het ongeveer oplevert.</p>
+    <div class="sellsum" id="sellSum"></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px" class="ownonly">
+      <label for="sellFilter" style="margin:0">Toon</label>
+      <select id="sellFilter" style="width:auto"><option value="open">Alles behalve verkocht</option><option value="all">Alles</option><option value="sell">Alleen te koop</option><option value="craft">Alleen craften</option><option value="keep">Alleen houden</option><option value="sold">Alleen verkocht</option></select>
+      <label for="divRate" style="margin:0 0 0 8px">1 div =</label>
+      <input id="divRate" type="number" min="1" style="width:6em"> <span class="hint" style="margin:0">ex</span>
+    </div>
+    <div id="sellList"></div>
+    <p class="acts ownonly" style="margin-top:10px"><button id="sellAdd">+ Item toevoegen</button></p>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <label for="c_notes"><b>Notities</b></label>
+    <textarea id="c_notes" rows="5" placeholder="Bijvoorbeeld: craft-plan amulet (Liege + Sinistral Necromancy + Preserved Collarbone), wat je nog wilt kopen, farm-ideeën..."></textarea>
+  </div>
+</section>
+<style>
 #buildSec{padding-bottom:24px}
 #buildSec .card{margin-bottom:14px}
 .bslot{display:grid;grid-template-columns:7em minmax(0,1fr) minmax(0,10em) minmax(0,10em);gap:8px;align-items:end;padding:6px 0;border-bottom:1px solid #2a221b}
@@ -925,6 +950,33 @@ function buyListText(c){
  if(!open.length)return 'Kooplijst supports ('+(c.name||'character')+'): niets te kopen.';
  return 'Kooplijst supports ('+(c.name||'character')+'):\n'+open.map(r=>'- '+r.miss+'x '+r.name+(r.lineage?' (lineage)':'')+(r.low?' (nu '+r.low+')':'')).join('\n');
 }
+const SELL_ST={sell:'Te koop',sold:'Verkocht',craft:'Craften',keep:'Houden'};
+const SELL_CUR={ex:'ex',div:'div',chaos:'chaos'};
+function divRate(){const v=Number(localStorage.getItem('poe2gp_divrate'));return v>0?v:290}
+function toEx(p,cur){p=Number(p)||0;if(cur==='div')return p*divRate();if(cur==='chaos')return p*(Number(localStorage.getItem('poe2gp_chaosrate'))||15);return p}
+function fmtEx(x){if(x>=divRate())return (x/divRate()).toFixed(2).replace(/\.?0+$/,'')+' div';return Math.round(x)+' ex'}
+function renderSellSum(){const c=active();if(!c)return;const list=c.sell||[];const sum=st=>list.filter(it=>it.st===st).reduce((a,it)=>a+toEx(it.price,it.cur),0);const n=st=>list.filter(it=>it.st===st).length;$('sellSum').innerHTML='<span>Te koop: <b>'+n('sell')+'</b> '+(n('sell')===1?'item':'items')+', samen ongeveer <b>'+fmtEx(sum('sell'))+'</b></span><span>Verkocht: <b>'+n('sold')+'</b>, opgeleverd <b>'+fmtEx(sum('sold'))+'</b></span><span>Craften: <b>'+n('craft')+'</b></span>'}
+function renderSell(){
+ const c=active();if(!c)return;const list=c.sell||[];
+ $('divRate').value=divRate();
+ $('c_notes').value=c.notes||'';
+ const f=$('sellFilter').value||'open';
+ const show=list.filter(it=>f==='all'||(f==='open'?it.st!=='sold':it.st===f));
+ renderSellSum();
+
+ const el=$('sellList');
+ if(!list.length){el.innerHTML='<p class="hint">Nog niks op je lijst. Voeg een item toe dat je wilt verkopen of craften.</p>'}
+ else if(!show.length){el.innerHTML='<p class="hint">Niks in deze filter.</p>'}
+ else el.innerHTML=show.map(it=>{const i=it.id;return '<div class="srow'+(it.st==='sold'?' done':'')+'" data-sid="'+i+'">'+
+  '<div><label for="sl_'+i+'_name">Item</label><input id="sl_'+i+'_name" data-sf="name" value="'+esc(it.name||'')+'" placeholder="Bijv. Bramble Scarab"></div>'+
+  '<div><label for="sl_'+i+'_note">Mods / notitie</label><input id="sl_'+i+'_note" data-sf="note" value="'+esc(it.note||'')+'" placeholder="Bijv. +3 projectile, 37% fire, open prefix"></div>'+
+  '<div><label for="sl_'+i+'_price">Prijs</label><input id="sl_'+i+'_price" data-sf="price" type="number" min="0" step="any" value="'+esc(it.price??'')+'"></div>'+
+  '<div><label for="sl_'+i+'_cur">Munt</label><select id="sl_'+i+'_cur" data-sf="cur">'+Object.keys(SELL_CUR).map(k=>'<option value="'+k+'"'+((it.cur||'ex')===k?' selected':'')+'>'+SELL_CUR[k]+'</option>').join('')+'</select></div>'+
+  '<div><label for="sl_'+i+'_st">Status</label><select id="sl_'+i+'_st" data-sf="st">'+Object.keys(SELL_ST).map(k=>'<option value="'+k+'"'+((it.st||'sell')===k?' selected':'')+'>'+SELL_ST[k]+'</option>').join('')+'</select></div>'+
+  '<div class="ownonly"><button class="ghost" data-delsell="'+i+'" aria-label="Verwijder '+esc(it.name||'item')+'">Verwijderen</button></div></div>'}).join('');
+ document.querySelectorAll('#sellSec input,#sellSec select,#sellSec textarea').forEach(e=>{if(e.id!=='sellFilter')e.disabled=!!viewing});
+ document.querySelectorAll('#sellSec .ownonly').forEach(e=>e.hidden=!!viewing);
+}
 function renderMyGems(){
  const c=active();const el=$('mygems');
  if(!c.gems||!c.gems.length){el.innerHTML='<p class="hint">Nog geen gems. Voeg een skill toe, neem de doel-opzet over, of importeer uit Path of Building.</p>';return}
@@ -1070,9 +1122,9 @@ function showView(){
  $('adminSec').hidden=tab!=='admin'||!isAdmin;
  $('tabAdmin').setAttribute('aria-pressed',tab==='admin'?'true':'false');
  $('empty').hidden=!(mine&&!has&&!viewing);
- if(tab==='admin'){for(const id of ['empty','app','slotSec','gemSec','routeSec','backup','buildSec'])$(id).hidden=true;$('charSel').hidden=true;$('newBtn').hidden=true;$('roBanner').hidden=true;return}
+ if(tab==='admin'){for(const id of ['empty','app','slotSec','gemSec','sellSec','routeSec','backup','buildSec'])$(id).hidden=true;$('charSel').hidden=true;$('newBtn').hidden=true;$('roBanner').hidden=true;return}
  const showChar=!!viewing||(mine&&has);
- for(const id of ['app','slotSec','gemSec','routeSec'])$(id).hidden=!showChar;
+ for(const id of ['app','slotSec','gemSec','sellSec','routeSec'])$(id).hidden=!showChar;
  $('buildSec').hidden=!(mine&&!viewing&&has);
  $('backup').hidden=!(mine&&!viewing);
  $('charSel').hidden=!(mine&&has&&!viewing);$('newBtn').hidden=!(mine&&!viewing);
@@ -1097,7 +1149,7 @@ function renderForm(){
  TF.forEach(k=>$('t_'+k).value=c.t[k]??'');
  $('o_league').value=c.o.league||LEAGUE;$('o_status').value=c.o.status||'securable';$('o_cur').value=c.o.cur||'';$('o_pmax').value=c.o.pmax??'';
  $('o_wear').checked=!!c.o.wear;$('o_chaos').checked=!!c.o.chaos;
- renderSlots();renderFlasks();renderMyGems();if(!viewing)renderBuildEditor();
+ renderSlots();renderFlasks();renderMyGems();renderSell();if(!viewing)renderBuildEditor();
  const ro=!!viewing;
  document.querySelectorAll('#app input,#app select,#slots input').forEach(e=>{if(e.id!=='pobTxt')e.disabled=ro});
  renderDerived();
@@ -1199,7 +1251,11 @@ function onChange(e){
  if(t.closest&&t.closest('#buildSec'))return;
  if(id==='pName'){try{localStorage.setItem('poe2gp_name',t.value.slice(0,40))}catch(err){}clearTimeout(saveTimers._n);saveTimers._n=setTimeout(()=>chars.forEach(c=>writeRemote(c)),1200);return}
  if(id==='buyShowDone'){renderBuyList();return}
+ if(id==='sellFilter'){renderSell();return}
+ if(id==='divRate'){const v=Number(t.value);if(v>0){try{localStorage.setItem('poe2gp_divrate',String(v))}catch(err){}}clearTimeout(saveTimers._dr);saveTimers._dr=setTimeout(renderSellSum,400);return}
  const c=cur;if(!c||viewing)return;
+ if(id==='c_notes'){c.notes=t.value;persist(c);return}
+ if(t.dataset&&t.dataset.sf){const row=t.closest('.srow');const it=(c.sell||[]).find(x=>x.id===row.dataset.sid);if(!it)return;const f=t.dataset.sf;it[f]=f==='price'?(t.value===''?null:Number(t.value)):t.value;persist(c);if(f==='st'||f==='cur')renderSell();else if(f==='price')renderSellSum();return}
  if(t.dataset&&t.dataset.buy!=null){const k=t.dataset.buy.toLowerCase();const set=new Set((c.buyDone||[]).map(x=>x.toLowerCase()));if(t.checked)set.add(k);else set.delete(k);c.buyDone=[...set];persist(c);renderBuyList();return}
  if(id==='c_name'){c.name=t.value;renderSelect()}
  else if(id==='c_level'){c.level=num(t.value);renderSelect()}
@@ -1258,6 +1314,8 @@ document.addEventListener('click',async e=>{
  else if(t.dataset.bdel!=null&&customBuilds[editId]){customBuilds[editId].gems.splice(+t.dataset.bdel,1);persistBuild(customBuilds[editId]);renderBuildEditor();if(cur&&cur.build===editId)renderDerived()}
  else if(id==='be_use'&&cur&&customBuilds[editId]){const b=customBuilds[editId];cur.build=b.id;cur.t={...b.t};if(b.wcat)cur.wcat=b.wcat;persist(cur);renderForm();scrollTo(0,0)}
  else if(id==='be_del'&&customBuilds[editId]){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Zeker? Klik nogmaals';return}await deleteBuild(editId);editId=null;renderBuildEditor();if(cur)renderForm()}
+ else if(id==='sellAdd'){const c=cur;if(!c||viewing)return;c.sell=c.sell||[];const it={id:uid(),name:'',note:'',price:1,cur:'ex',st:'sell'};c.sell.unshift(it);if($('sellFilter').value==='sold')$('sellFilter').value='open';persist(c);renderSell();const n=$('sl_'+it.id+'_name');if(n)n.focus()}
+ else if(t.dataset.delsell){const c=cur;if(!c||viewing)return;c.sell=(c.sell||[]).filter(x=>x.id!==t.dataset.delsell);persist(c);renderSell()}
  else if(id==='newBtn')$('newPanel').hidden=!$('newPanel').hidden;
  else if(id==='newCancel')$('newPanel').hidden=true;
  else if(id==='newBlank'||id==='emptyBlank')addChar(blankChar());
