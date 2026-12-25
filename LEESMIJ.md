@@ -83,13 +83,22 @@ Let op: andere spelers zien je **spelernaam** (bovenin aan te passen) en je zich
 
 De app vult je level, stats (life, Spirit, attributes, resistances) en je gear per slot in. Controleer de waarden even met je character-scherm in de game.
 
-## Doelbuilds importeren (Maxroll, Mobalytics)
+## Een build inladen (Mobalytics, Maxroll)
 
-1. Ga in de app naar **Doelbuilds** en vul een naam en de link naar de guide in.
-2. Plak de Path of Building-code van de guide:
-   - **Mobalytics:** onderaan de build bij "Path of Building Code" → **Copy Code**.
+1. Ga in de app naar **Doelbuilds**.
+2. Kies wat de guide aanbiedt:
+   - **Mobalytics, met getallen:** onder de build bij "Path of Building Code" → **Copy Code**, en plak die.
+   - **Mobalytics, zonder PoB-code:** bij "Build Planner Export" → **Download Build File**, en kies dat `.build`-bestand. Rares staan daar vaak zonder getallen in; de app rekent dan zelf uit welke stats je nodig hebt.
    - **Maxroll:** in de build-planner via de exportknop naar Path of Building.
-3. Klik **Build importeren**. Pas daarna in "Build bewerken" alles aan (doelen, route, gear per slot, gems) en klik **Gebruik voor huidig character**.
+3. Klik **Build inladen**. Je komt meteen bij **Gear uit je build**. Aanpassen kan bij "Build bewerken".
+
+Alleen een link plakken werkt niet: de [voorwaarden van Mobalytics](https://mobalytics.gg/terms/) staan automatisch uitlezen niet toe.
+
+## Gear uit je build
+
+- Elk item heeft een zoeklink naar de trade-site. Vul zelf de prijs in, dan telt de app op wat je nog moet kopen.
+- Te duur? Zet de status op **Te duur** en kies hoeveel van de stats je wilt houden (80, 60 of 40%). De zoekopdracht gebruikt je max. prijs, of anders de prijs van het echte item.
+- Mis je daardoor stats, dan zet de app die extra in de zoekopdracht van je andere items (goudkleurig). Items die je al hebt en vaste uniques blijven zoals ze zijn. Wat nergens meer past, staat onderaan de lijst.
 
 ## De app later bijwerken
 

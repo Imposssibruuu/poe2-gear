@@ -12,7 +12,7 @@ Live: https://imposssibruuu.github.io/poe2-gear/ (GitHub Pages, deploy ±1 min n
 
 ## Wat de app kan
 Characters (leeg of sjabloon Titan Sunder Slammer, PoB-import), stats + "Wat mis je nog", gear per slot met doel en trade-links,
-flasks & charms (tips uit Ulf's build), gems + kooplijst supports, doelbuilds + build-editor (incl. flasks/charms), build-route,
+flasks & charms (tips uit Ulf's build), gems + kooplijst supports, doelbuilds + build-editor (incl. flasks/charms), build inladen via PoB-code of .build-bestand (Mobalytics "Download Build File"), lijst "Gear uit je build" met prijs/alternatief/stats opvangen (`bgCompute`), build-route,
 verkooplijst & notities per character, characters van anderen bekijken/kopiëren, admin-spelerslijst, back-up.
 
 ## Roadmap (prioriteit van de eigenaar)
