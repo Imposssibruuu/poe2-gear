@@ -24,7 +24,7 @@ async function poe(path, init) {
     headers: { 'Content-Type': 'application/json', 'User-Agent': UA, ...(init && init.headers) },
   });
   const body = await r.json().catch(() => ({}));
-  return { status: r.status, body };
+  return { status: r.status, body: body || {}, retryAfter: Number(r.headers.get('Retry-After')) || undefined };
 }
 
 async function doSearch(league, query) {
@@ -32,11 +32,13 @@ async function doSearch(league, query) {
     method: 'POST',
     body: JSON.stringify({ query, sort: { price: 'asc' } }),
   });
-  if (s.status !== 200 || !s.body.result) return { error: s.body.error || 'search failed', status: s.status };
+  if (s.status !== 200 || !s.body.result) return { error: s.body.error || 'search failed', status: s.status, retryAfter: s.retryAfter };
   const ids = s.body.result.slice(0, 10);
   if (!ids.length) return { total: 0, prices: [], id: s.body.id };
   const f = await poe('/api/trade2/fetch/' + ids.join(',') + '?query=' + s.body.id, { method: 'GET' });
-  const prices = (f.body.result || []).map(x => ({
+  // Niet doorgaan met een lege lijst: die zou anders 10 minuten in de cache blijven staan.
+  if (f.status !== 200 || !f.body.result) return { error: f.body.error || 'fetch failed', status: f.status, retryAfter: f.retryAfter };
+  const prices = f.body.result.filter(Boolean).map(x => ({
     amount: x.listing && x.listing.price ? x.listing.price.amount : null,
     currency: x.listing && x.listing.price ? x.listing.price.currency : null,
     indexed: x.listing ? x.listing.indexed : null,
@@ -50,7 +52,7 @@ async function doExchange(league, have, want) {
     method: 'POST',
     body: JSON.stringify({ query: { status: { option: 'online' }, have, want }, sort: { have: 'asc' }, engine: 'new' }),
   });
-  if (e.status !== 200 || !e.body.result) return { error: e.body.error || 'exchange failed', status: e.status };
+  if (e.status !== 200 || !e.body.result) return { error: e.body.error || 'exchange failed', status: e.status, retryAfter: e.retryAfter };
   const offers = Object.values(e.body.result).slice(0, 10).map(x => {
     const o = x.listing.offers[0];
     return { price: o.exchange.amount / o.item.amount, currency: o.exchange.currency };
@@ -70,6 +72,7 @@ export default {
     if (text.length > 20000) return json({ error: 'too large' }, 413, origin);
     let body;
     try { body = JSON.parse(text); } catch { return json({ error: 'bad json' }, 400, origin); }
+    if (!body || typeof body !== 'object') return json({ error: 'bad json' }, 400, origin);
     const league = body.league || LEAGUE_DEFAULT;
 
     // cache op basis van pad + body
@@ -77,14 +80,17 @@ export default {
     const key = new Request('https://cache.local/' + [...new Uint8Array(keyBuf)].map(b => b.toString(16).padStart(2, '0')).join(''));
     const cache = caches.default;
     const hit = await cache.match(key);
-    if (hit) { const d = await hit.json(); return json({ ...d, cached: true }, 200, origin); }
+    if (hit) { const d = await hit.json(); return json({ ...d, cached: true, age: Math.round((Date.now() - d.at) / 1000) }, 200, origin); }
 
     let data;
-    if (url.pathname === '/search') data = await doSearch(league, body.query);
-    else if (url.pathname === '/exchange') data = await doExchange(league, body.have || ['exalted'], body.want || []);
-    else return json({ error: 'unknown path' }, 404, origin);
+    try {
+      if (url.pathname === '/search') data = await doSearch(league, body.query);
+      else if (url.pathname === '/exchange') data = await doExchange(league, body.have || ['exalted'], body.want || []);
+      else return json({ error: 'unknown path' }, 404, origin);
+    } catch { return json({ error: 'trade-site onbereikbaar' }, 502, origin); }
 
     if (data.error) return json(data, data.status === 429 ? 429 : 502, origin);
+    data.at = Date.now();
     ctx.waitUntil(cache.put(key, new Response(JSON.stringify(data), { headers: { 'Cache-Control': 'max-age=' + CACHE_SECONDS } })));
     return json(data, 200, origin);
   },

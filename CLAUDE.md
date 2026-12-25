@@ -8,7 +8,8 @@ Live: https://imposssibruuu.github.io/poe2-gear/ (GitHub Pages, deploy ±1 min n
 - Firebase-project `poe2-gear`: Google-login + Firestore (`chars/{id}` met owner, public, data). Spark-abonnement (gratis).
 - Opslaan: `persist(c)` → localStorage + debounced Firestore-write. Events via één `onChange` (input/change) en één click-handler.
 - Lokaal testen: `python3 -m http.server 8765` + playwright/chrome, klik `#emptyTpl` voor het Titan-sjabloon. Firebase werkt lokaal niet; dat is oké.
-- `worker/price-proxy.js`: Cloudflare Worker (POST /search en /exchange naar de PoE2 trade-API, 10 min cache, CORS alleen voor de planner). Nog niet gedeployed/gekoppeld.
+- `worker/price-proxy.js`: Cloudflare Worker (POST /search en /exchange naar de PoE2 trade-API, 10 min cache, CORS alleen voor de planner). Nog niet gedeployed.
+- Prijscheck in de app: `PRICE_URL` in `index.html` (voor iedereen, nu leeg) of het veld `#pcUrl` (per apparaat). Zonder URL zijn de prijsknoppen verborgen. `setPrice(key,q,league)` koppelt een zoekopdracht aan een `priceBox(key)`; aanvragen gaan één voor één via `priceCall`.
 
 ## Wat de app kan
 Characters (leeg of sjabloon Titan Sunder Slammer, PoB-import), stats + "Wat mis je nog", gear per slot met doel en trade-links,
