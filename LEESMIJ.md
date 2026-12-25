@@ -97,6 +97,8 @@ Bij **Opgeslagen builds** staan al je builds, ook Titan. Daar maak je er een nie
 
 Alleen een link plakken werkt niet: de [voorwaarden van Mobalytics](https://mobalytics.gg/terms/) staan automatisch uitlezen niet toe.
 
+Uit een PoB-code haalt de app: gear met alle mods, wapentype, flasks, charms, jewels, gems, level en doelen (life, Spirit, chaos res, benodigde attributes). Heeft de code meer gear-sets, dan kies je welke. Runes tellen niet mee in de zoekopdracht, want die zet je er zelf in.
+
 ## Gear uit je build
 
 - Elk item heeft een zoeklink naar de trade-site. Vul zelf de prijs in, dan telt de app op wat je nog moet kopen.
