@@ -1216,7 +1216,7 @@ function bgCompute(c){
   const pref=PREF[kind(f)==='res'?'res':f]||PREF.res;
   // Niet op: wat je al hebt, vaste uniques, het wapen, en een alternatief waarvan je de stats al hebt ingevuld.
   const cand=rows.filter(r=>r.s.k!=='weapon'&&r.mode!=='have'&&(r.mode==='alt'?r.uniq&&!sum(r.x.v||{}):!r.uniq)&&(!ATTR[f]||r.s.attrs.includes(f)))
-   .sort((a,b)=>(val(b,f)>0)-(val(a,f)>0)||pref.indexOf(a.s.k)-pref.indexOf(b.s.k));
+   .sort((a,b)=>(capOf(b,f)-val(b,f)>=5)-(capOf(a,f)-val(a,f)>=5)||(val(b,f)>0)-(val(a,f)>0)||pref.indexOf(a.s.k)-pref.indexOf(b.s.k));
   for(const r of cand){
    if(short[f]<=0)break;if(SUFF.includes(f)&&!val(r,f)&&sufN(r)>=3)continue;
    // Een nieuwe stat van minder dan 5 bestaat bijna niet, dus zoek dan minstens 5.
