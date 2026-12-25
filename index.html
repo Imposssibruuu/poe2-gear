@@ -58,8 +58,8 @@ label{display:block;font-size:13px;color:var(--mute)}
     <span id="saveState">Laden…</span>
   </div>
   <div class="wrap" id="newPanel" hidden>
-    <button id="newBlank" class="main">Leeg character</button>
-    <button id="newTpl">Sjabloon: Titan Sunder Slammer</button>
+    <button id="newLoad" class="main">Build inladen</button>
+    <button id="newBlank">Leeg character</button>
     <button id="newCancel" class="ghost">Annuleren</button>
   </div>
 </header>
@@ -95,8 +95,8 @@ details.pob textarea{min-height:90px;font-size:13px}
 <main class="wrap">
   <section id="empty" hidden>
     <h2>Nog geen character</h2>
-    <p class="hint">Begin met een leeg character of met het sjabloon, of importeer je character uit Path of Building.</p>
-    <p><button id="emptyBlank" class="main">Leeg character</button> <button id="emptyTpl">Sjabloon: Titan Sunder Slammer</button></p>
+    <p class="hint">Laad een build in, dan maakt de app een character met de gear die je nodig hebt. Of begin leeg.</p>
+    <p><button id="emptyLoad" class="main">Build inladen</button> <button id="emptyBlank">Leeg character</button></p>
   </section>
 
   <section id="adminSec" hidden style="padding-block:20px">
@@ -337,6 +337,7 @@ details.pob textarea{min-height:90px;font-size:13px}
   </div>
 </section>
 <style>
+#buildSec,#bgBox{scroll-margin-top:150px}
 #buildSec{padding-bottom:24px}
 #buildSec .card{margin-bottom:14px}
 .bslot{display:grid;grid-template-columns:7em minmax(0,1fr) minmax(0,10em) minmax(0,10em);gap:8px;align-items:end;padding:6px 0;border-bottom:1px solid #2a221b}
@@ -359,7 +360,10 @@ details.pob textarea{min-height:90px;font-size:13px}
     <input id="nb_file" type="file">
     <label for="nb_code" style="margin-top:10px">Of: Path of Building-code van de guide</label>
     <textarea id="nb_code" style="min-height:80px;font-size:13px" placeholder="Plak hier de PoB-code"></textarea>
-    <label class="chk"><input type="checkbox" id="nb_use" checked> Meteen gebruiken voor mijn huidige character (vervangt de doelen)</label>
+    <div class="grid" style="margin-top:10px">
+      <div class="wide"><label for="nb_use">Wat doen met de build</label><select id="nb_use"><option value="new">Nieuw character maken</option><option value="cur">Op huidig character zetten (vervangt de doelen)</option><option value="save">Alleen bewaren</option></select></div>
+      <div class="wide" id="nb_lvlbox"><label for="nb_lvl">Level van je nieuwe character</label><input id="nb_lvl" type="number" min="1" max="100" inputmode="numeric" placeholder="Leeg = level uit de build"></div>
+    </div>
     <p class="hint"><b>Mobalytics:</b> staat er een code onder "Path of Building Code", kies dan die (Copy Code): daar staan ook de getallen per item in. Anders klik je bij "Build Planner Export" op <b>Download Build File</b> en kies je dat bestand hierboven. Alleen de link is niet genoeg, want Mobalytics staat automatisch uitlezen niet toe.</p>
     <p class="hint"><b>Andere bronnen:</b> Op Maxroll in de build-planner via de exportknop naar Path of Building. Een build die je zelf in PoB hebt: Import/Export Build → Generate → Copy.</p>
     <p class="acts"><button id="nb_go" class="main">Build inladen</button><button id="nb_copy" class="ghost">Kopieer gekozen build om aan te passen</button></p>
@@ -494,12 +498,6 @@ function blankChar(){
   st:{life:0,spirit:0,str:0,dex:0,int:0,fire:0,cold:0,light:0,chaos:0},
   t:{...BUILDS.general.t},gear:g,gems:[],
   o:{league:LEAGUE,status:'securable',cur:'',pmax:'',wear:true,chaos:false}};
-}
-function tplChar(){
- const c=blankChar();
- Object.assign(c,{name:'Titan Sunder Slammer',level:43,build:'titan',wcat:'weapon.twomace',ocat:''});
- c.t={...BUILDS.titan.t};
- return c;
 }
 
 /* ---------- toestand ---------- */
@@ -1031,7 +1029,9 @@ function parsePobGems(doc){
 /* ---------- eigen doelbuilds ---------- */
 let customBuilds={},otherBuilds={},unsubBuilds=null;
 const getBuild=id=>BUILDS[id]||customBuilds[id]||otherBuilds[id]||BUILDS.general;
-const buildOptions=()=>[...Object.entries(BUILDS).map(([k,b])=>[k,b.name]),...Object.entries(customBuilds).map(([k,b])=>[k,b.name+' (eigen)'])];
+// De ingebouwde Titan-build is alleen nog te kiezen als een character hem al gebruikt.
+const titanInUse=()=>chars.some(c=>c.build==='titan')||!!(viewing&&viewing.build==='titan');
+const buildOptions=()=>[...Object.entries(BUILDS).filter(([k])=>k!=='titan'||titanInUse()).map(([k,b])=>[k,b.name]),...Object.entries(customBuilds).map(([k,b])=>[k,b.name+' (eigen)'])];
 function blankBuild(name){return {id:'b_'+uid(),name:name||'Nieuwe build',url:'',wcat:'',t:{buffer:0,chaos:30,spirit:0,life:0,str:0,dex:0,int:0},ms:[],gems:[],slots:{}}}
 function buildsLocalSave(){try{localStorage.setItem('poe2gp_builds',JSON.stringify(customBuilds))}catch(e){}}
 function buildsLocalLoad(){try{return JSON.parse(localStorage.getItem('poe2gp_builds')||'{}')}catch(e){return {}}}
@@ -1161,8 +1161,12 @@ function fileToBuild(txt,name,url){
  b.t.spirit=b.gems.reduce((a,g)=>a+g.sp,0);
  return {b,skipped,unk};
 }
+function charFromBuild(b,lvl){
+ const c=blankChar();c.name=b.name.replace(/ \(import\)$/,'');c.level=clampN(Math.round(num(lvl)||num(b.lvl)||1),1,100);
+ c.build=b.id;c.t={...b.t};if(b.wcat)c.wcat=b.wcat;if(b.ocat)c.ocat=b.ocat;
+ addChar(c);
+}
 function useBuild(b){
- if(!cur){const c=blankChar();addChar(c)}
  cur.build=b.id;cur.t={...b.t};if(b.wcat)cur.wcat=b.wcat;if(b.ocat)cur.ocat=b.ocat;persist(cur);renderForm();
 }
 
@@ -1248,7 +1252,7 @@ const opts=(list,v)=>list.map(([k,t])=>'<option value="'+k+'"'+(String(v)===Stri
 function renderBuildGear(){
  const c=active();if(!c||!$('bgList'))return;const {b,rows}=bgCompute(c);const X=bgState(c);const dis=viewing?' disabled':'';
  const fl=FLASKS.filter(f=>b.flasks&&b.flasks[f.k]&&(b.flasks[f.k].goal||b.flasks[f.k].u));
- $('bgHint').innerHTML=rows.length||fl.length?'<b>'+esc(b.name)+'</b>. Zoek elk item op de trade-site en vul de prijs in. Te duur of niet te vinden? Zet de status op <b>Te duur</b> om een goedkoper alternatief te zoeken. Stats die je dan mist, verdeelt de app over je andere items.'
+ $('bgHint').innerHTML=rows.length||fl.length?'<b>'+esc(b.name)+'</b>. Zoek elk item op de trade-site en vul de prijs in. Te duur of niet te vinden? Zet de status op <b>Te duur</b> om een goedkoper alternatief te zoeken. Stats die je dan mist, verdeelt de app over je andere items.'+(num(c.level)<=1?'<br><span class="bgwarn">Je character staat op level 1. Vul bovenaan je echte level in, want de app rekent daarmee.</span>':'')
   :'Deze build heeft nog geen gear. Laad een build in bij <a href="#buildSec">Doelbuilds</a>, of kies een andere doelbuild bij je character.';
  const ctl=(k,x,mode,alt)=>'<div class="bgctl"><div><label for="lg_'+k+'_st">Status</label><select id="lg_'+k+'_st" data-lg="'+k+'" data-lf="st"'+dis+'>'+opts([['need','Nog kopen'],['have','Heb ik'],...(alt?[['alt','Te duur']]:[])],mode)+'</select></div>'+
   '<div><label for="lg_'+k+'_price">Prijs</label><input id="lg_'+k+'_price" data-lg="'+k+'" data-lf="price" type="number" min="0" step="any" inputmode="decimal" value="'+esc(x.price??'')+'"'+dis+'></div><div><label for="lg_'+k+'_cur">Munt</label><select id="lg_'+k+'_cur" data-lg="'+k+'" data-lf="cur"'+dis+'>'+opts(BGCUR,x.cur||'ex')+'</select></div></div>';
@@ -1356,7 +1360,7 @@ function showView(){
  if(tab==='admin'){for(const id of ['empty','app','slotSec','gemSec','sellSec','routeSec','backup','buildSec'])$(id).hidden=true;$('charSel').hidden=true;$('newBtn').hidden=true;$('roBanner').hidden=true;return}
  const showChar=!!viewing||(mine&&has);
  for(const id of ['app','slotSec','gemSec','sellSec','routeSec'])$(id).hidden=!showChar;
- $('buildSec').hidden=!(mine&&!viewing&&has);
+ $('buildSec').hidden=!(mine&&!viewing);
  $('backup').hidden=!(mine&&!viewing);
  $('charSel').hidden=!(mine&&has&&!viewing);$('newBtn').hidden=!(mine&&!viewing);
  $('roBanner').hidden=!viewing;
@@ -1541,7 +1545,10 @@ document.addEventListener('click',async e=>{
    $('nb_code').value='';$('nb_name').value='';$('nb_url').value='';$('nb_file').value='';
    msg.textContent='Geïmporteerd: '+b.name+' · '+b.gems.length+' skills, '+Object.keys(b.slots).length+' slots.'+
     (isFile&&Object.values(b.slots).some(s=>!s.u&&!s.st)?' Voor rares zonder getallen rekent de app zelf uit welke stats je nodig hebt.':'')+(res.unk?' '+res.unk+' gem-namen herkende ik niet zeker: controleer die hieronder.':'')+(res.skipped.length?' Overgeslagen, geen slot in de app: '+res.skipped.join(', ')+'.':'');
-   if($('nb_use').checked){useBuild(b);$('bgBox').scrollIntoView()}
+   const how=$('nb_use').value;
+   if(how==='new'||(how==='cur'&&!cur)){const lv=$('nb_lvl').value;charFromBuild(b,lv);$('nb_lvl').value='';
+    msg.textContent+=' Nieuw character gemaakt: '+cur.name+', level '+cur.level+'.'+(num(lv)||num(b.lvl)?'':' In de build staat geen level, dus vul je eigen level in bij je character. De app rekent daarmee.');$('bgBox').scrollIntoView()}
+   else if(how==='cur'){useBuild(b);$('bgBox').scrollIntoView()}
    else{renderBuildEditor();fillSelect($('c_build'),buildOptions(),cur&&cur.build)}}
   catch(err){msg.textContent=isFile||file?'Dit bestand kon ik niet lezen. Kies het .build-bestand dat je bij "Download Build File" krijgt.':err.message==='link'?'Dat is een link. Plak de link in het vak "Link naar de guide" en de PoB-code in het grote vak.':'Deze code kon ik niet lezen. Kopieer hem opnieuw uit de guide of uit Path of Building.'}
  }
@@ -1555,7 +1562,7 @@ document.addEventListener('click',async e=>{
  else if(id==='newBtn')$('newPanel').hidden=!$('newPanel').hidden;
  else if(id==='newCancel')$('newPanel').hidden=true;
  else if(id==='newBlank'||id==='emptyBlank')addChar(blankChar());
- else if(id==='newTpl'||id==='emptyTpl')addChar(tplChar());
+ else if(id==='newLoad'||id==='emptyLoad'){$('newPanel').hidden=true;$('nb_use').value='new';$('nb_lvlbox').hidden=false;$('buildSec').scrollIntoView()}
  else if(id==='delChar'){
   if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Zeker? Klik nogmaals om '+(cur.name||'dit character')+' te verwijderen';return}
   t.dataset.sure='';t.textContent='Character verwijderen';
@@ -1585,6 +1592,7 @@ document.addEventListener('click',async e=>{
   catch(err){$('importMsg').textContent='Dit is geen geldige back-up.'}
  }
 });
+$('nb_use').addEventListener('change',e=>{$('nb_lvlbox').hidden=e.target.value!=='new'});
 $('be_sel').addEventListener('change',e=>{editId=e.target.value;renderBuildEditor()});
 $('charSel').addEventListener('change',e=>{cur=chars.find(c=>c.id===e.target.value)||cur;renderForm()});
 
@@ -1593,7 +1601,7 @@ $('gemList').innerHTML=GEMS.map(n=>'<option value="'+esc(n)+'">').join('');
 chars=localLoad();cur=chars[0]||null;
 chars.forEach(c=>{if(!Array.isArray(c.gems))c.gems=[]});
 customBuilds=buildsLocalLoad();
-renderSelect();if(cur)renderForm();
+renderSelect();if(cur)renderForm();else renderBuildEditor();
 setSave(fbReady?'Verbinden…':'Op dit apparaat bewaard');
 renderOthers();
 initFirebase();

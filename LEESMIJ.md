@@ -90,7 +90,8 @@ De app vult je level, stats (life, Spirit, attributes, resistances) en je gear p
    - **Mobalytics, met getallen:** onder de build bij "Path of Building Code" → **Copy Code**, en plak die.
    - **Mobalytics, zonder PoB-code:** bij "Build Planner Export" → **Download Build File**, en kies dat `.build`-bestand. Rares staan daar vaak zonder getallen in; de app rekent dan zelf uit welke stats je nodig hebt.
    - **Maxroll:** in de build-planner via de exportknop naar Path of Building.
-3. Klik **Build inladen**. Je komt meteen bij **Gear uit je build**. Aanpassen kan bij "Build bewerken".
+3. Kies wat je met de build wilt: een nieuw character maken (standaard), op je huidige character zetten of alleen bewaren.
+4. Klik **Build inladen**. Je komt dan bij **Gear uit je build**. Aanpassen kan bij "Build bewerken".
 
 Alleen een link plakken werkt niet: de [voorwaarden van Mobalytics](https://mobalytics.gg/terms/) staan automatisch uitlezen niet toe.
 
