@@ -222,6 +222,7 @@ details.pob textarea{min-height:90px;font-size:13px}
 .bgalt select{min-width:0;width:100%}
 .bgalt .bgtop{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
 .bgwarn{color:var(--fire);font-size:14px}
+.bgmods{margin-top:8px;font-size:14px;color:var(--mute)}.bgmods summary{cursor:pointer;min-height:36px;display:flex;align-items:center}.bgmods ul{margin:0;padding-left:20px}
 .chip.add{background:var(--gold);border-color:var(--gold);color:#140e09;font-weight:600}
 #bgSum{margin-top:12px;font-size:15px}
 #bgSum p{margin:6px 0}#bgSum ul{margin:4px 0;padding-left:20px}
@@ -363,11 +364,12 @@ details.pob textarea{min-height:90px;font-size:13px}
     <input id="nb_file" type="file">
     <label for="nb_code" style="margin-top:10px">Of: Path of Building-code van de guide</label>
     <textarea id="nb_code" style="min-height:80px;font-size:13px" placeholder="Plak hier de PoB-code"></textarea>
+    <div id="nb_setbox" style="margin-top:10px" hidden><label for="nb_set">Deze code heeft meer gear-sets. Welke wil je?</label><select id="nb_set"></select></div>
     <div class="grid" style="margin-top:10px">
       <div class="wide"><label for="nb_use">Wat doen met de build</label><select id="nb_use"><option value="new">Nieuw character maken</option><option value="cur">Op huidig character zetten (vervangt de doelen)</option><option value="save">Alleen bewaren</option></select></div>
       <div class="wide" id="nb_lvlbox"><label for="nb_lvl">Level van je nieuwe character</label><input id="nb_lvl" type="number" min="1" max="100" inputmode="numeric" placeholder="Leeg = level uit de build"></div>
     </div>
-    <p class="hint"><b>Mobalytics:</b> staat er een code onder "Path of Building Code", kies dan die (Copy Code): daar staan ook de getallen per item in. Anders klik je bij "Build Planner Export" op <b>Download Build File</b> en kies je dat bestand hierboven. Alleen de link is niet genoeg, want Mobalytics staat automatisch uitlezen niet toe.</p>
+    <p class="hint"><b>Mobalytics:</b> gebruik het liefst de code onder "Path of Building Code" (Copy Code). Daaruit haalt de app gear met alle mods, gems, flasks, jewels en doelen. Staat er geen code, klik dan bij "Build Planner Export" op <b>Download Build File</b> en kies dat bestand hierboven. Alleen de link is niet genoeg, want Mobalytics staat automatisch uitlezen niet toe.</p>
     <p class="hint"><b>Andere bronnen:</b> Op Maxroll in de build-planner via de exportknop naar Path of Building. Een build die je zelf in PoB hebt: Import/Export Build → Generate → Copy.</p>
     <p class="acts"><button id="nb_go" class="main">Build inladen</button><button id="nb_copy" class="ghost">Kopieer gekozen build om aan te passen</button></p>
     <p class="hint" id="nb_msg"></p>
@@ -823,17 +825,29 @@ const POBSLOT={'Weapon 1':'weapon','Weapon 2':'offhand','Helmet':'helm','Body Ar
 const RESMAP={fire:'fire',cold:'cold',lightning:'light',chaos:'chaos'};
 const ATTRMAP={strength:'str',dexterity:'dex',intelligence:'int'};
 function parseItem(text){
- const lines=text.split(/\r?\n/).map(l=>l.replace(/^(\{[^}]*\})+/,'').trim()).filter(Boolean);
+ const raw=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+ // PoB bewaart alle varianten van een unique, en rolls als "(10-20)" met {range:0.5} ervoor.
+ const variant=(raw.map(l=>l.match(/^Selected Variant:\s*(\d+)/i)).find(Boolean)||[])[1];
+ const rows=raw.map(l=>{
+  const tags=(l.match(/^(\{[^}]*\})+/)||[''])[0];const vs=tags.match(/\{variant:([\d,]+)\}/i);
+  if(vs&&variant&&!vs[1].split(',').includes(variant))return null;
+  const range=num((tags.match(/\{range:([\d.]+)\}/i)||[0,0.5])[1]);
+  const t=l.slice(tags.length).replace(/\((-?[\d.]+)-(-?[\d.]+)\)/g,(m,a,b)=>{const v=num(a)+(num(b)-num(a))*range;return String(/\./.test(a+b)?Math.round(v*100)/100:Math.round(v))}).trim();
+  return t?{t,rune:/\{rune\}/i.test(tags)}:null}).filter(Boolean);
+ const lines=rows.map(x=>x.t);
  const out={name:''};
  const ri=lines.findIndex(l=>/^Rarity:/i.test(l));
  const rarity=ri>=0?lines[ri].split(':')[1].trim().toUpperCase():'';
  const n1=lines[ri+1]||'',n2=lines[ri+2]||'';
  out.name=(rarity==='RARE'||rarity==='UNIQUE')&&n2&&!/:/.test(n2)?n1+' ('+n2+')':n1;
- Object.defineProperty(out,'_r',{value:{rarity,title:n1,base:(rarity==='RARE'||rarity==='UNIQUE')&&n2&&!/:/.test(n2)?n2:n1}});
- const add=(k,v)=>{out[k]=num(out[k])+v};
- const start=Math.max(0,lines.findIndex(l=>/^Implicits:/i.test(l)));
- for(const l of lines.slice(start)){
-  let m;
+ Object.defineProperty(out,'_r',{value:{rarity,title:n1,base:(rarity==='RARE'||rarity==='UNIQUE')&&n2&&!/:/.test(n2)?n2:n1,mods:[],rune:{},phys:0}});
+ let isRune=false;const R=out._r;
+ const add=(k,v)=>{out[k]=num(out[k])+v;if(isRune)R.rune[k]=num(R.rune[k])+v};
+ const imp=lines.findIndex(l=>/^Implicits:/i.test(l));const start=Math.max(0,imp);
+ for(const {t:l,rune} of rows.slice(start)){
+  let m;isRune=rune;
+  if(imp>=0&&!/^Implicits:/i.test(l)&&!/^(Corrupted|Mirrored|Sanctified|Twice Corrupted)$/i.test(l))R.mods.push(l+(rune?' (rune)':''));
+  if(!rune&&(m=l.match(/^(\d+)% increased Physical Damage$/i)))R.phys+=+m[1];
   if(m=l.match(/^\+?(\d+) to maximum Life$/i))add('life',+m[1]);
   else if(m=l.match(/^\+?(-?\d+)% to (Fire|Cold|Lightning|Chaos) Resistance$/i))add(RESMAP[m[2].toLowerCase()],+m[1]);
   else if(m=l.match(/^\+?(\d+)% to all Elemental Resistances$/i)){add('fire',+m[1]);add('cold',+m[1]);add('light',+m[1])}
@@ -846,6 +860,23 @@ function parseItem(text){
  }
  return out;
 }
+// Leest de gekozen gear-set uit PoB, met de skill-set en passive tree die erbij horen (zelfde titel, anders de actieve).
+function pobSets(doc){
+ const own=doc.querySelector('Items');const act=own&&own.getAttribute('activeItemSet');
+ return [...doc.querySelectorAll('ItemSet')].map((e,i)=>({id:e.getAttribute('id'),title:(e.getAttribute('title')||'').trim(),name:(e.getAttribute('title')||'').trim()||'Set '+(i+1),active:e.getAttribute('id')===act,el:e}));
+}
+function pobRead(doc,setId){
+ const items={};doc.querySelectorAll('Items > Item').forEach(i=>items[i.getAttribute('id')]=i.textContent);
+ const sets=pobSets(doc);const set=sets.find(x=>setId&&x.id===setId)||sets.find(x=>x.active)||sets[0];
+ const pick=(list,actId,byIndex)=>(set&&set.title&&list.find(e=>(e.getAttribute('title')||'').trim()===set.title))||(byIndex?list[num(actId)-1]:list.find(e=>e.getAttribute('id')===actId))||list[0]||null;
+ const skillSet=pick([...doc.querySelectorAll('Skills > SkillSet')],doc.querySelector('Skills')?.getAttribute('activeSkillSet'));
+ const spec=pick([...doc.querySelectorAll('Tree > Spec')],doc.querySelector('Tree')?.getAttribute('activeSpec')||'1',true);
+ const slots={};for(const e of set?set.el.querySelectorAll('Slot'):doc.querySelectorAll('Items > Slot')){const id=e.getAttribute('itemId');if(id&&id!=='0'&&items[id])slots[e.getAttribute('name')]=items[id]}
+ const jewels=[...new Set([...(spec?spec.querySelectorAll('Socket'):[])].map(e=>e.getAttribute('itemId')))].filter(id=>id&&id!=='0'&&items[id]).map(id=>items[id]);
+ return {set,sets,slots,jewels,gems:parsePobGems(skillSet||doc)};
+}
+const weaponCat=b=>keyOf([[/crossbow/i,'weapon.crossbow'],[/quarterstaff/i,'weapon.warstaff'],[/\bbow$/i,'weapon.bow'],[/great(club|hammer|mace)|\bmaul$/i,'weapon.twomace'],[/\b(club|hammer|mace|morning star)$/i,'weapon.onemace'],[/greatsword$/i,'weapon.twosword'],[/greataxe$/i,'weapon.twoaxe'],[/\bspear$/i,'weapon.spear'],[/flail$/i,'weapon.flail'],[/\bwand$/i,'weapon.wand'],[/sceptre$/i,'weapon.sceptre'],[/\bstaff$/i,'weapon.staff'],[/talisman$/i,'weapon.talisman']],b||'');
+const offCat=b=>keyOf([[/buckler$/i,'armour.buckler'],[/focus$/i,'armour.focus'],[/quiver$/i,'armour.quiver'],[/(shield|targe)$/i,'armour.shield']],b||'');
 function applyPob(c,xml){
  const doc=new DOMParser().parseFromString(xml,'application/xml');
  if(doc.querySelector('parsererror'))throw new Error('xml');
@@ -869,15 +900,14 @@ function applyPob(c,xml){
  }
  if(st)done.push(st+' stats');
  if(fixed.length)done.push('gecorrigeerd naar je game-waarden ('+fixed.join(', ')+')');
- const items={};doc.querySelectorAll('Items > Item').forEach(i=>items[i.getAttribute('id')]=i.textContent);
- const sets=[...doc.querySelectorAll('ItemSet')];
- const active=doc.querySelector('Items')?.getAttribute('activeItemSet');
- const set0=sets.find(s=>s.getAttribute('id')===active)||sets[0];
- const slotEls=set0?[...set0.querySelectorAll('Slot')]:[...doc.querySelectorAll('Items > Slot')];
- let n=0;
- for(const s of slotEls){const k=POBSLOT[s.getAttribute('name')];const id=s.getAttribute('itemId');if(!k||!id||id==='0'||!items[id])continue;c.gear[k]=parseItem(items[id]);n++}
+ const P=pobRead(doc);let n=0,nf=0;
+ for(const name in POBSLOT){const txt=P.slots[name];if(!txt)continue;const k=POBSLOT[name];const it=c.gear[k]=parseItem(txt);n++;
+  if(k==='weapon')c.wcat=weaponCat(it._r.base)||c.wcat;if(k==='offhand')c.ocat=offCat(it._r.base)||c.ocat}
  if(n)done.push(n+' items');
- const gl=parsePobGems(doc);if(gl.length){c.gems=gl;done.push(gl.length+' skills met supports')}
+ for(const name in POBFLASK){const txt=P.slots[name];if(!txt)continue;const r=parseItem(txt)._r;const uniq=r.rarity==='UNIQUE';
+  c.flasks=c.flasks||{};c.flasks[POBFLASK[name]]={name:r.title,base:(flaskItem('',r.base)||{}).name||r.base,uniq,mods:r.mods.join('\n')};nf++}
+ if(nf)done.push(nf+' flasks en charms');
+ if(P.gems.length){c.gems=P.gems;done.push(P.gems.length+' skills met supports')}
  return done;
 }
 
@@ -1079,7 +1109,7 @@ function itemGoal(it){
  if(it.ms)bits.push(it.ms+'% MS');if(it.spirit)bits.push('+'+it.spirit+' Spirit');
  return (r.rarity==='UNIQUE'?'Unique: '+r.title:(r.base?r.base+': ':''))+(bits.length?(r.rarity==='UNIQUE'?' · ':'')+bits.join(', '):'');
 }
-function pobToBuild(xml,name,url){
+function pobToBuild(xml,name,url,setId){
  const doc=new DOMParser().parseFromString(xml,'application/xml');
  if(doc.querySelector('parsererror'))throw new Error('xml');
  const b=blankBuild(name);b.url=url||'';
@@ -1088,22 +1118,27 @@ function pobToBuild(xml,name,url){
  const lvl=bel&&bel.getAttribute('level');
  if(!name)b.name=(cls||'Build')+(lvl?' lvl '+lvl:'')+' (import)';
  const ps={};doc.querySelectorAll('PlayerStat').forEach(p=>ps[p.getAttribute('stat')]=num(p.getAttribute('value')));
- if(ps.Life)b.t.life=Math.round(ps.Life);
- b.gems=parsePobGems(doc).map(g=>({s:g.skill,sup:g.sup,sp:SPIRIT_COST[g.skill]||0}));
- const sp=b.gems.reduce((a,g)=>a+g.sp,0);b.t.spirit=Math.max(sp,Math.round(ps.Spirit||0));
- const items={};doc.querySelectorAll('Items > Item').forEach(i=>items[i.getAttribute('id')]=i.textContent);
- const sets=[...doc.querySelectorAll('ItemSet')];const act=doc.querySelector('Items')?.getAttribute('activeItemSet');
- const set0=sets.find(s=>s.getAttribute('id')===act)||sets[0];
- const slotEls=set0?[...set0.querySelectorAll('Slot')]:[...doc.querySelectorAll('Items > Slot')];
- for(const s of slotEls){const k=POBSLOT[s.getAttribute('name')];const id=s.getAttribute('itemId');if(!k||!id||id==='0'||!items[id])continue;
-  const it=parseItem(items[id]);const r=it._r||{};
-  b.slots[k]={goal:itemGoal(it)};
-  const st={};for(const f of ['life','fire','cold','light','chaos','str','dex','int','spirit','ms'])if(it[f])st[f]=it[f];if(Object.keys(st).length)b.slots[k].st=st;
-  if(r.rarity==='UNIQUE')b.slots[k].u=[{l:r.title,name:r.title,type:r.base}];
+ const P=pobRead(doc,setId);
+ // De totalen in PoB horen bij de actieve set; bij een andere set kloppen ze niet.
+ const live=!P.set||P.set.active||P.sets.length===1;
+ if(live){if(ps.Life)b.t.life=Math.round(ps.Life);
+  if('ChaosResist' in ps)b.t.chaos=clampN(Math.round(ps.ChaosResist),0,75);
+  for(const [k,f] of [['str','ReqStr'],['dex','ReqDex'],['int','ReqInt']])if(ps[f]>0)b.t[k]=Math.round(ps[f])}
+ b.gems=P.gems.map(g=>({s:g.skill,sup:g.sup,sp:SPIRIT_COST[g.skill]||0}));
+ const sp=b.gems.reduce((a,g)=>a+g.sp,0);b.t.spirit=Math.max(sp,live?Math.round(ps.Spirit||0):0);
+ for(const name in POBSLOT){const txt=P.slots[name];if(!txt)continue;const k=POBSLOT[name];
+  const it=parseItem(txt);const r=it._r;
+  // Runes zet je er zelf in, dus die tellen niet mee in wat je op de trade-site zoekt.
+  for(const f in r.rune){it[f]-=r.rune[f];if(!(it[f]>0))delete it[f]}
+  const sl=b.slots[k]={goal:itemGoal(it).replace(/: $/,'')};if(r.mods.length)sl.mods=r.mods;if(k==='weapon'&&r.phys)sl.phys=r.phys;
+  const st={};for(const f of PF)if(it[f])st[f]=it[f];if(Object.keys(st).length)sl.st=st;
+  if(r.rarity==='UNIQUE')sl.u=[{l:r.title,name:r.title,type:r.base}];
+  if(k==='weapon')b.wcat=weaponCat(r.base);if(k==='offhand'){const o=offCat(r.base);if(o)b.ocat=o}
  }
- for(const s of slotEls){const k=POBFLASK[s.getAttribute('name')];const id=s.getAttribute('itemId');if(!k||!id||id==='0'||!items[id])continue;
-  const r=parseItem(items[id])._r||{};const u=flaskItem(r.rarity==='UNIQUE'?r.title:'',r.base||r.title);if(u){b.flasks=b.flasks||{};b.flasks[k]={goal:(u.base?'':'Unique: ')+u.name,u}}
+ for(const name in POBFLASK){const txt=P.slots[name];if(!txt)continue;
+  const r=parseItem(txt)._r;const u=flaskItem(r.rarity==='UNIQUE'?r.title:'',r.base||r.title);if(u){b.flasks=b.flasks||{};b.flasks[POBFLASK[name]]={goal:(u.base?'':'Unique: ')+u.name,u,mods:r.mods}}
  }
+ const jw=P.jewels.map(t=>{const r=parseItem(t)._r;return r.rarity==='UNIQUE'?{goal:'Unique: '+r.title,u:{name:r.title},mods:r.mods}:{goal:r.base||r.title,mods:r.mods}});if(jw.length)b.jewels=jw;
  if(lvl){b.lvl=num(lvl);b.ms=[{lvl:num(lvl),txt:'Build zoals in de guide (PoB level '+lvl+').'}]}
  return b;
 }
@@ -1151,6 +1186,7 @@ function fileToBuild(txt,name,url){
    if(!FLASKS.some(f=>f.k===fl))fl='';
   }
   if(fl){const u=flaskItem(uniq,text);b.flasks=b.flasks||{};b.flasks[fl]={goal,...(u?{u}:{})};continue}
+  if(!k&&/jewel/i.test(inv)){(b.jewels=b.jewels||[]).push({goal,...(uniq?{u:{name:uniq}}:{})});continue}
   if(!k){skipped.push(inv+(uniq?' ('+uniq+')':''));continue}
   if(seen[k]&&b.slots[k].goal)b.ms.push({lvl:seen[k].lvl||1,txt:SLOTS.find(s=>s.k===k).n+': '+b.slots[k].goal});
   seen[k]={lvl:from(e)};
@@ -1244,11 +1280,17 @@ function bgCompute(c){
  }
  return {b,rows,loss,spare,short};
 }
+// Flasks, charms en jewels: alleen zoeken en een prijs invullen.
+function extraRows(b){
+ return [...FLASKS.filter(f=>b.flasks&&b.flasks[f.k]&&(b.flasks[f.k].goal||b.flasks[f.k].u)).map(f=>({k:'f_'+f.k,n:f.n,cat:f.cat,it:b.flasks[f.k]})),
+  ...(b.jewels||[]).map((j,i)=>({k:'j_'+i,n:'Jewel '+(i+1),cat:'jewel',it:j}))];
+}
+const modList=m=>m&&m.length?'<details class="bgmods"><summary>Alle mods uit de build ('+m.length+')</summary><ul>'+m.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':'';
 function bgQueries(c,r){
  const free={...c,o:{...c.o,pmax:'',cur:''}};const s=r.s;const cat=s.k==='weapon'?(c.wcat||'weapon'):s.k==='offhand'?(c.ocat||'armour.shield'):s.cat;
  const type=(ex)=>({type_filters:{filters:{category:{option:cat},...ex}}});const status={option:c.o.status||'securable'};
  const add=o=>{const q={...o};for(const f in r.adj)q[f]=num(q[f])+r.adj[f];return q};
- const phys=p=>[{type:'and',filters:[{id:PHYS,value:{min:Math.round(Math.min(150,30+num(c.level)*1.5)*p)}}]}];
+ const phys=p=>[{type:'and',filters:[{id:PHYS,value:{min:Math.floor((r.bs.phys||Math.min(150,Math.round(30+num(c.level)*1.5)))*p)}}]}];
  const main=r.uniq?r.bs.u.map(u=>({l:u.l||u.name,q:uniqueQuery(free,u)}))
   :[{l:'Zoek dit item',q:{status,stats:s.k==='weapon'?phys(1):statGroups(add(r.B),r.bs.want),filters:tradeFilters(free,type())}}];
  let alt=null;
@@ -1264,19 +1306,19 @@ const opts=(list,v)=>list.map(([k,t])=>'<option value="'+k+'"'+(String(v)===Stri
 // Bouwt de rijen op; paintBuildGear vult alleen de berekende delen, zodat je kunt blijven typen.
 function renderBuildGear(){
  const c=active();if(!c||!$('bgList'))return;const {b,rows}=bgCompute(c);const X=bgState(c);const dis=viewing?' disabled':'';
- const fl=FLASKS.filter(f=>b.flasks&&b.flasks[f.k]&&(b.flasks[f.k].goal||b.flasks[f.k].u));
+ const fl=extraRows(b);
  $('bgHint').innerHTML=rows.length||fl.length?'<b>'+esc(b.name)+'</b>. Zoek elk item op de trade-site en vul de prijs in. Te duur of niet te vinden? Zet de status op <b>Te duur</b> om een goedkoper alternatief te zoeken. Stats die je dan mist, verdeelt de app over je andere items.'+(num(c.level)<=1?'<br><span class="bgwarn">Je character staat op level 1. Vul bovenaan je echte level in, want de app rekent daarmee.</span>':'')
   :'Deze build heeft nog geen gear. Laad een build in bij <a href="#buildSec">Doelbuilds</a>, of kies een andere doelbuild bij je character.';
  const ctl=(k,x,mode,alt)=>'<div class="bgctl"><div><label for="lg_'+k+'_st">Status</label><select id="lg_'+k+'_st" data-lg="'+k+'" data-lf="st"'+dis+'>'+opts([['need','Nog kopen'],['have','Heb ik'],...(alt?[['alt','Te duur']]:[])],mode)+'</select></div>'+
   '<div><label for="lg_'+k+'_price">Prijs</label><input id="lg_'+k+'_price" data-lg="'+k+'" data-lf="price" type="number" min="0" step="any" inputmode="decimal" value="'+esc(x.price??'')+'"'+dis+'></div><div><label for="lg_'+k+'_cur">Munt</label><select id="lg_'+k+'_cur" data-lg="'+k+'" data-lf="cur"'+dis+'>'+opts(BGCUR,x.cur||'ex')+'</select></div></div>';
  $('bgList').innerHTML=rows.map(r=>{const k=r.s.k,x=r.x;
   const fields=k==='weapon'?[]:BGF.filter(f=>(f!=='ms'||r.s.ms)&&(f!=='spirit'||r.s.spirit)&&(!ATTR[f]||r.s.attrs.includes(f)));
-  return '<div class="bgrow st-'+r.mode+'" data-row="'+k+'"><div><h4>'+esc(r.s.n)+'</h4><div class="it">'+esc(r.bs.goal||r.bs.u&&r.bs.u[0].name||'Rare')+'</div><div class="need" id="lgn_'+k+'"></div><div class="links" id="lgl_'+k+'"></div><div class="bgwarn" id="lgw_'+k+'"></div></div>'+ctl(k,x,r.mode,true)+
+  return '<div class="bgrow st-'+r.mode+'" data-row="'+k+'"><div><h4>'+esc(r.s.n)+'</h4><div class="it">'+esc(r.bs.goal||r.bs.u&&r.bs.u[0].name||'Rare')+'</div><div class="need" id="lgn_'+k+'"></div><div class="links" id="lgl_'+k+'"></div><div class="bgwarn" id="lgw_'+k+'"></div>'+modList(r.bs.mods)+'</div>'+ctl(k,x,r.mode,true)+
   (r.mode==='alt'?'<div class="bgalt"><div class="bgtop"><div><label for="lg_'+k+'_pct">Hoeveel van de stats</label><select id="lg_'+k+'_pct" data-lg="'+k+'" data-lf="pct"'+dis+'>'+opts([[80,'80% (iets goedkoper)'],[60,'60% (goedkoop)'],[40,'40% (heel goedkoop)']],r.pct)+'</select></div><a class="btn main" id="lga_'+k+'" target="_blank" rel="noopener">Zoek alternatief</a>'+
    '<div style="width:6em"><label for="lg_'+k+'_ap">Prijs</label><input id="lg_'+k+'_ap" data-lg="'+k+'" data-lf="ap" type="number" min="0" step="any" inputmode="decimal" value="'+esc(x.ap??'')+'"'+dis+'></div><div style="width:5.5em"><label for="lg_'+k+'_acur">Munt</label><select id="lg_'+k+'_acur" data-lg="'+k+'" data-lf="acur"'+dis+'>'+opts(BGCUR,x.acur||'ex')+'</select></div></div>'+
    '<div class="need" id="lgm_'+k+'"></div>'+(r.uniq?'<div class="hint">Het speciale effect van de unique heb je met een rare niet.</div>':'')+
    (fields.length?'<div><div class="hint">Iets gevonden? Vul de stats van dat item in, dan rekent de app daarmee. Leeg = het zoekminimum.</div><div class="mini">'+fields.map(f=>'<div><label for="lg_'+k+'_v_'+f+'">'+STATL[f]+'</label><input id="lg_'+k+'_v_'+f+'" data-lg="'+k+'" data-lf="v" data-lv="'+f+'" type="number" inputmode="numeric" placeholder="'+(r.min[f]||0)+'" value="'+esc((x.v||{})[f]??'')+'"'+dis+'></div>').join('')+'</div></div>':'')+'</div>':'')+'</div>'}).join('')+
- fl.map(f=>{const k='f_'+f.k,x=X[k]||{},bf=b.flasks[f.k],mode=x.st==='have'?'have':'need';return '<div class="bgrow st-'+mode+'"><div><h4>'+esc(f.n)+'</h4><div class="it">'+esc(bf.goal||bf.u.name)+'</div><div class="links" id="lgl_'+k+'"></div></div>'+ctl(k,x,mode,false)+'</div>'}).join('');
+ fl.map(f=>{const k=f.k,x=X[k]||{},bf=f.it,mode=x.st==='have'?'have':'need';return '<div class="bgrow st-'+mode+'"><div><h4>'+esc(f.n)+'</h4><div class="it">'+esc(bf.goal||bf.u.name)+'</div><div class="links" id="lgl_'+k+'"></div>'+modList(bf.mods)+'</div>'+ctl(k,x,mode,false)+'</div>'}).join('');
  paintBuildGear();
 }
 let bgSeq=0;
@@ -1289,13 +1331,13 @@ async function paintBuildGear(){
  const count=(p,cu)=>{if(num(p)>0)total+=toEx(p,cu);else open++};
  for(const r of rows){const k=r.s.k,x=r.x;
   const set=(id,h)=>{const e=$(id+k);if(e)e.innerHTML=h};
-  set('lgn_',chips(r.B,r.mode==='alt'?{}:r.adj));
+  set('lgn_',k==='weapon'&&r.bs.phys?'<span class="chip g">'+r.bs.phys+'% Phys</span>':chips(r.B,r.mode==='alt'?{}:r.adj));
   if(r.mode==='alt')set('lgm_',chips(r.min,r.adj));
   set('lgw_',max&&r.mode==='need'&&num(x.price)>0&&toEx(x.price,x.cur)>max?'Boven je max. prijs. Zet de status op "Te duur" voor een alternatief.':'');
   if(r.mode==='need')count(x.price,x.cur);else if(r.mode==='alt')count(x.ap,x.acur);
  }
- for(const f of FLASKS){if(!(b.flasks&&$('lgl_f_'+f.k)))continue;const x=X['f_'+f.k]||{};if(x.st!=='have')count(x.price,x.cur)}
- $('bgSum').innerHTML=(total||open)&&(rows.length)?'<p><b>Nog te kopen: '+esc(total?fmtEx(total):'nog geen prijzen')+'</b>'+(open?' ('+open+' zonder prijs)':'')+(total?'<br><span class="hint">Gerekend met 1 div = '+divRate()+' ex. De koers pas je aan bij de verkooplijst.</span>':'')+'</p>'+
+ for(const f of extraRows(b)){const x=X[f.k]||{};if(x.st!=='have')count(x.price,x.cur)}
+ $('bgSum').innerHTML=total||open?'<p><b>Nog te kopen: '+esc(total?fmtEx(total):'nog geen prijzen')+'</b>'+(open?' ('+open+' zonder prijs)':'')+(total?'<br><span class="hint">Gerekend met 1 div = '+divRate()+' ex. De koers pas je aan bij de verkooplijst.</span>':'')+'</p>'+
   (Object.keys(R.loss).length?'<p>Door je alternatieven lever je in: '+esc(list(R.loss))+'.</p><ul>'+
    (Object.keys(R.spare).length?'<li>Kun je missen, want je haalt je doel nog: '+esc(list(R.spare))+'.</li>':'')+
    rows.filter(r=>Object.keys(r.adj).length).map(r=>'<li>Vang je op met <b>'+esc(r.s.n)+'</b>: '+esc(list(r.adj))+' extra. Dat zit al in de zoekopdracht.</li>').join('')+
@@ -1305,9 +1347,9 @@ async function paintBuildGear(){
   const el=$('lgl_'+r.s.k);if(el)el.innerHTML=h.join('');
   if(alt){const u=await tradeUrl(alt,c.o.league);if(seq!==bgSeq)return;const a=$('lga_'+r.s.k);if(a)a.href=u||'https://pathofexile2.com/trade'}
  }
- for(const f of FLASKS){const el=$('lgl_f_'+f.k);const u=b.flasks&&b.flasks[f.k]&&b.flasks[f.k].u;if(!el||!u||!u.name)continue;
-  const free={...c,o:{...c.o,pmax:'',cur:''}};const l=await tradeUrl(flaskQuery(free,f,u.base?{base:u.name}:{uniq:true,name:u.name}),c.o.league);if(seq!==bgSeq)return;
-  el.innerHTML='<a class="btn" target="_blank" rel="noopener" href="'+esc(l||'https://pathofexile2.com/trade')+'">'+esc(u.name)+'</a>'}
+ for(const f of extraRows(b)){const el=$('lgl_'+f.k);if(!el)continue;const u=f.it.u;if(!(u&&u.name)&&f.cat!=='jewel')continue;
+  const free={...c,o:{...c.o,pmax:'',cur:''}};const q=flaskQuery(free,f,!u?{}:u.base?{base:u.name}:{uniq:true,name:u.name});const l=await tradeUrl(q,c.o.league);if(seq!==bgSeq)return;
+  el.innerHTML='<a class="btn" target="_blank" rel="noopener" href="'+esc(l||'https://pathofexile2.com/trade')+'">'+esc(u?u.name:'Zoek jewels (kies zelf de mods)')+'</a>'}
 }
 function bgInput(t){
  const c=cur;if(!c||viewing)return;c.bg=c.bg||{};const X=c.bg[c.build]=c.bg[c.build]||{};const x=X[t.dataset.lg]=X[t.dataset.lg]||{};const f=t.dataset.lf;
@@ -1554,10 +1596,10 @@ document.addEventListener('click',async e=>{
   const msg=$('nb_msg');const file=$('nb_file').files[0];const raw=file?(await file.text()).replace(/^\uFEFF/,'').trim():$('nb_code').value.trim();
   if(!raw){msg.textContent=/^https?:/.test($('nb_url').value)?'Met alleen de link lukt het niet. Kies ook het .build-bestand van die guide, of plak de Path of Building-code.':'Kies eerst een .build-bestand of plak een Path of Building-code.';return}
   const isFile=raw.startsWith('{');
-  try{const nm=$('nb_name').value.trim(),url=$('nb_url').value.trim();const res=isFile?fileToBuild(raw,nm,url):{b:pobToBuild(await decodePob(raw),nm,url),skipped:[],unk:0};
+  try{const nm=$('nb_name').value.trim(),url=$('nb_url').value.trim();const res=isFile?fileToBuild(raw,nm,url):{b:pobToBuild(await decodePob(raw),nm,url,$('nb_setbox').hidden?'':$('nb_set').value),skipped:[],unk:0};
    const b=res.b;customBuilds[b.id]=b;persistBuild(b);editId=b.id;
-   $('nb_code').value='';$('nb_name').value='';$('nb_url').value='';$('nb_file').value='';
-   msg.textContent='Geïmporteerd: '+b.name+' · '+b.gems.length+' skills, '+Object.keys(b.slots).length+' slots.'+
+   $('nb_code').value='';$('nb_name').value='';$('nb_url').value='';$('nb_file').value='';$('nb_setbox').hidden=true;
+   msg.textContent='Geïmporteerd: '+b.name+' · '+b.gems.length+' skills, '+Object.keys(b.slots).length+' slots'+(b.jewels?', '+b.jewels.length+' jewels':'')+'.'+
     (isFile&&Object.values(b.slots).some(s=>!s.u&&!s.st)?' Voor rares zonder getallen rekent de app zelf uit welke stats je nodig hebt.':'')+(res.unk?' '+res.unk+' gem-namen herkende ik niet zeker: controleer die hieronder.':'')+(res.skipped.length?' Overgeslagen, geen slot in de app: '+res.skipped.join(', ')+'.':'');
    const how=$('nb_use').value;
    if(how==='new'||(how==='cur'&&!cur)){const lv=$('nb_lvl').value;charFromBuild(b,lv);$('nb_lvl').value='';
@@ -1607,6 +1649,13 @@ document.addEventListener('click',async e=>{
    $('importMsg').textContent=n+' character(s) teruggezet.';$('importTxt').value='';if(n){cur=chars[chars.length-1];renderSelect();renderForm()}}
   catch(err){$('importMsg').textContent='Dit is geen geldige back-up.'}
  }
+});
+$('nb_code').addEventListener('input',async()=>{
+ const raw=$('nb_code').value;let sets=[];
+ try{sets=pobSets(new DOMParser().parseFromString(await decodePob(raw),'application/xml'))}catch(e){}
+ if($('nb_code').value!==raw)return;
+ $('nb_setbox').hidden=sets.length<2;const a=sets.find(x=>x.active)||sets[0];
+ fillSelect($('nb_set'),sets.map(x=>[x.id,x.name+(x.active?' (actief in PoB)':'')]),a?a.id:'');
 });
 $('nb_use').addEventListener('change',e=>{$('nb_lvlbox').hidden=e.target.value!=='new'});
 $('be_sel').addEventListener('change',e=>{editId=e.target.value;renderBuildEditor()});
