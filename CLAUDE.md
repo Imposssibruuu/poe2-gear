@@ -6,6 +6,7 @@ Live: https://imposssibruuu.github.io/poe2-gear/ (GitHub Pages, deploy ±1 min n
 ## Techniek
 - Eén bestand: `index.html` (HTML + CSS + JS, geen build-stap). `sw.js` = service worker: verhoog `CACHE` (poe2gp-vNN) bij elke release.
 - Firebase-project `poe2-gear`: Google-login + Firestore (`chars/{id}` met owner, public, data). Spark-abonnement (gratis).
+- Indeling: 5 schermen (Character, Gear, Gems, Verkoop, Builds) met subtabs, op telefoon een vaste balk onderin. `VIEWS`/`BLOCKS`/`MERGE` bepalen welk blok waar staat, `go(scherm, sub)` wisselt (hash + terugknop), `showView` tekent. Nieuw onderdeel = nieuw blok in een subtab, niet onder elkaar zetten.
 - Opslaan: `persist(c)` → localStorage + debounced Firestore-write. Events via één `onChange` (input/change) en één click-handler.
 - Lokaal testen: `python3 -m http.server 8765` + playwright/chrome, klik `#emptyBlank` of laad een build in. Firebase werkt lokaal niet; dat is oké.
 - `worker/price-proxy.js`: Cloudflare Worker (POST /search en /exchange naar de PoE2 trade-API, 10 min cache, CORS alleen voor de planner). Nog niet gedeployed/gekoppeld.

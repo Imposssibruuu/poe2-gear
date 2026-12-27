@@ -33,39 +33,63 @@ label{display:block;font-size:13px;color:var(--mute)}
 <body>
 
 <style>
+html{scroll-padding:150px 0 90px}
 .top{background:linear-gradient(#1d1711,#0f0d0b);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-.top .wrap{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-block:12px}
-.top h1{font-size:clamp(22px,4vw,30px);margin-right:auto}
-.top select{width:auto;min-width:190px}
-#saveState{font-size:13px;color:var(--mute);width:100%}
-.tabs{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:12px}
-.tabs button[aria-pressed=true]{background:var(--gold);color:#1a1209}
-#newPanel{gap:10px;flex-wrap:wrap;padding-bottom:12px;display:flex}
-#acct{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#acct span{font-size:14px;color:var(--mute)}
+.bar1{display:flex;gap:8px;align-items:center;padding-block:10px 4px}
+.top h1{font-size:20px;margin-right:auto}
+.top select{flex:1 1 0;width:auto;min-width:0;max-width:340px;min-height:44px}
+.bar1 button{flex:none}
+#saveState{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:6px}
+.panel{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-block:6px 12px}
+.panel button[aria-pressed=true]{background:var(--gold);color:#1a1209}
+#acct:empty{display:none}
+#acctMenu{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#acctMenu span{font-size:14px;color:var(--mute)}
+.nav{display:flex;gap:4px}
+.nav button{background:none;border:0;border-radius:0;color:var(--mute);border-bottom:3px solid transparent;padding:8px 14px}
+.nav button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nav button[aria-current=page]{color:var(--gold);border-color:var(--gold)}
+.subs{display:flex;gap:8px;overflow-x:auto;padding-block:8px;scrollbar-width:none}
+.subs::-webkit-scrollbar{display:none}
+.subs button{flex:none;min-height:40px;padding:6px 14px;border-radius:999px;border-color:var(--line);color:var(--ink);font-size:15px}
+.subs button[aria-current=true]{background:var(--gold);border-color:var(--gold);color:#1a1209}
+@media(max-width:899px){
+ .haschar .top h1,.lbl{display:none}
+ .bar1 button{min-width:44px;padding-inline:12px}
+ .navbox{position:fixed;inset:auto 0 0;background:#17120e;border-top:1px solid var(--line);padding:0 0 env(safe-area-inset-bottom)}
+ .nav button{flex:1 1 0;flex-direction:column;gap:2px;padding:7px 0 6px;font-size:12px;border-bottom:0;border-top:3px solid transparent}
+ body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+}
 </style>
 <header class="top">
-  <div class="wrap">
+  <div class="wrap bar1">
     <h1>PoE2 gear-planner</h1>
-    <div id="acct"></div>
-  </div>
-  <div class="wrap tabs">
-    <button id="tabMine" aria-pressed="true">Mijn characters</button>
-    <button id="tabOthers" aria-pressed="false">Van anderen</button>
-    <button id="tabAdmin" aria-pressed="false" hidden>Spelers</button>
     <select id="charSel" aria-label="Kies character"></select>
-    <button id="newBtn">+ Nieuw</button>
-    <span id="saveState">Laden…</span>
+    <button id="newBtn" aria-label="Nieuw character">+<span class="lbl"> Nieuw</span></button>
+    <div id="acct"></div>
+    <button id="menuBtn" class="ghost" aria-label="Menu" aria-expanded="false" aria-controls="menuPanel">☰<span class="lbl"> Menu</span><span id="menuCount"></span></button>
   </div>
-  <div class="wrap" id="newPanel" hidden>
+  <div class="wrap" id="saveState" role="status">Laden…</div>
+  <div class="wrap panel" id="newPanel" hidden>
     <button id="newLoad" class="main">Build inladen</button>
     <button id="newBlank">Leeg character</button>
     <button id="newCancel" class="ghost">Annuleren</button>
   </div>
+  <div class="wrap panel" id="menuPanel" hidden>
+    <button id="tabMine" aria-pressed="true">Mijn characters</button>
+    <button id="tabOthers" aria-pressed="false">Van anderen</button>
+    <button id="tabAdmin" aria-pressed="false" hidden>Spelers</button>
+    <button id="menuBackup">Back-up</button>
+    <div id="acctMenu"></div>
+  </div>
+  <div class="navbox"><nav class="wrap nav" id="nav" aria-label="Schermen"></nav></div>
+  <div class="wrap subs" id="subs" role="group" aria-label="Onderdelen"></div>
 </header>
 
 <style>
-.hero{display:grid;gap:16px;padding-block:20px}
+.hero{display:grid;gap:16px;padding-block:16px;align-items:start}
+.col{display:grid;gap:16px}
+.linkbtn{background:none;border:0;padding:0;min-height:32px;text-decoration:underline;font-size:inherit;text-align:left}
 @media(min-width:900px){.hero{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
 .card h2{font-size:22px;margin-bottom:12px}
@@ -118,6 +142,7 @@ details.pob textarea{min-height:90px;font-size:13px}
 
   <div id="app" hidden>
   <section class="hero">
+    <div class="col" id="charCol">
     <div class="card" id="charCard">
       <h2>Character</h2>
       <div class="grid">
@@ -135,6 +160,10 @@ details.pob textarea{min-height:90px;font-size:13px}
         <p style="margin:8px 0 0"><button id="pobBtn" class="main">Importeren</button></p>
         <p class="hint" id="pobMsg"></p>
       </details>
+      <p style="margin:16px 0 0" class="ownonly"><button id="delChar" class="ghost">Character verwijderen</button></p>
+    </div>
+    <div class="card" id="statCard">
+      <h2>Stats en doelen</h2>
       <fieldset><legend>Stats uit je character-scherm</legend>
       <div class="grid">
         <div><label for="c_life">Life</label><input id="c_life" type="number"></div>
@@ -161,9 +190,9 @@ details.pob textarea{min-height:90px;font-size:13px}
       </div>
       <p class="hint">Min. Str/Dex/Int: wat je gear en gems vragen. De doelbuild telt daar de eisen van komende uniques bij op.</p>
       </fieldset>
-      <p style="margin:16px 0 0" class="ownonly"><button id="delChar" class="ghost">Character verwijderen</button></p>
     </div>
-    <div class="card">
+    </div>
+    <div class="card" id="gapCard">
       <h2>Wat mis je nog</h2>
       <div id="gaps"></div>
     </div>
@@ -172,11 +201,20 @@ details.pob textarea{min-height:90px;font-size:13px}
 </main>
 
 <style>
-.slots-head{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}
-.slots-head h2{font-size:26px;width:100%}
+main,.wrap[id$=Sec]{padding-top:16px}
+main:not(:has(>:not([hidden]))){padding:0}
+#searchOpts{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 14px;margin-bottom:14px}
+#searchOpts summary{cursor:pointer;min-height:44px;padding-block:8px;color:var(--mute);font-size:14px}
+#searchOpts summary b{color:var(--gold)}
+.slots-head{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding-bottom:12px}
+.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.pick button{flex-direction:column;align-items:flex-start;gap:0;padding:6px 10px;border-color:var(--line);color:var(--ink);font-size:14px;text-align:left}
+.pick button small{display:block;width:100%;font-weight:400;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick button[aria-pressed=true]{border-color:var(--gold);background:#33291b;color:var(--gold)}
+.pick i{font-style:normal;color:var(--ember)}
+@media(min-width:900px){.pick{display:none}}
 .slots-head > div{flex:1 1 150px}
 #slots,#flasks{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
-#flaskHead{font-size:22px;margin:22px 0 6px}
 .flmods{min-height:64px;font-size:14px}
 .slot{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .slot h3{font-size:18px}
@@ -209,7 +247,15 @@ details.pob textarea{min-height:90px;font-size:13px}
 #upList li{margin:4px 0}
 #bgBox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
 #bgBox h3{font-size:20px;margin:0 0 6px}
-.bgrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;padding:12px 0;border-bottom:1px solid #2a221b;align-items:start}
+.bgrow{border-bottom:1px solid #2a221b}
+.bgrow>summary,.tgem>summary{cursor:pointer;list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto 1em;gap:10px;align-items:center;min-height:56px;padding:8px 0}
+.bgrow>summary::-webkit-details-marker,.tgem>summary::-webkit-details-marker{display:none}
+.bgrow>summary::after,.tgem>summary::after{content:"";width:8px;height:8px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.bgrow[open]>summary::after,.tgem[open]>summary::after{transform:rotate(225deg)}
+.bgrow>summary .it{display:block;font-size:14px;font-weight:400}
+.bgrow:not([open])>summary .it{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bgst{font-size:14px;color:var(--mute);white-space:nowrap}
+.bgbody{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;padding:0 0 14px;align-items:start}
 .bgrow.st-have{opacity:.6}
 .bgrow h4{margin:0;font-size:15px;color:var(--gold)}
 .bgrow .it{font-weight:600;overflow-wrap:anywhere}
@@ -226,23 +272,23 @@ details.pob textarea{min-height:90px;font-size:13px}
 .chip.add{background:var(--gold);border-color:var(--gold);color:#140e09;font-weight:600}
 #bgSum{margin-top:12px;font-size:15px}
 #bgSum p{margin:6px 0}#bgSum ul{margin:4px 0;padding-left:20px}
-@media(max-width:600px){.bgrow{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.bgbody{grid-template-columns:minmax(0,1fr)}}
 .ocard{text-align:left;display:block;width:100%;background:var(--panel);border:1px solid var(--line);color:var(--ink);padding:14px}
 .ocard b{display:block;font-family:Cinzel,serif;color:var(--gold);font-size:17px}
 .ocard span{font-size:14px;color:var(--mute)}
 </style>
 <section class="wrap" id="slotSec" hidden style="padding-bottom:24px">
-  <div class="slots-head">
-    <h2>Gear per slot</h2>
+  <details id="searchOpts"><summary>Zoekinstellingen: <b id="optSum"></b></summary><div class="slots-head">
     <div><label for="o_league">League</label><input id="o_league"></div>
     <div><label for="o_status">Verkopers</label><select id="o_status"><option value="securable">Instant Buyout</option><option value="online">Online (whisper)</option><option value="any">Alles</option></select></div>
     <div><label for="o_cur">Betalen in</label><select id="o_cur"><option value="">Exalted-waarde</option><option value="exalted">Exalted</option><option value="chaos">Chaos</option><option value="regal">Regal</option><option value="divine">Divine</option></select></div>
     <div><label for="o_pmax">Max. prijs</label><input id="o_pmax" type="number" min="0" step="1"></div>
     <label class="chk"><input type="checkbox" id="o_wear"> Alleen wat ik kan dragen</label>
     <label class="chk"><input type="checkbox" id="o_chaos"> Chaos res meenemen</label>
-  </div>
+  </div></details>
   <div id="bgBox">
     <h3>Gear uit je build</h3>
+    <p class="hint" id="goMsg" role="status" style="color:var(--gold)"></p>
     <p class="hint" id="bgHint" style="margin:0"></p>
     <div id="bgList"></div>
     <div id="bgSum" role="status"></div>
@@ -255,19 +301,25 @@ details.pob textarea{min-height:90px;font-size:13px}
     <ol id="upList"></ol>
     <p class="acts" style="margin-top:10px"><button id="planFromBuild">Stats uit de build overnemen</button><button id="planReset" class="ghost">Alles opnieuw uitrekenen</button></p>
   </div>
-  <p class="hint" style="margin:-4px 0 14px">Vul per slot in wat je huidige item geeft (of importeer uit Path of Building). <b>Zoek upgrade</b> zoekt een item met minstens de stats uit het plan.</p>
+  <div id="slotsBox">
+  <p class="hint" style="margin:0 0 12px">Vul per slot in wat je huidige item geeft (of importeer uit Path of Building). <b>Zoek upgrade</b> zoekt een item met minstens de stats uit het plan.</p>
+  <div class="pick" id="slotsPick"></div>
   <div id="slots"></div>
-  <h2 id="flaskHead">Flasks &amp; charms</h2>
+  </div>
+  <div id="flaskBox">
   <p class="hint" style="margin:0 0 12px">Vul in welke flasks en charms je gebruikt. <b>Zoek op trade</b> zoekt dezelfde unique of base.</p>
+  <div class="pick" id="flasksPick"></div>
   <div id="flasks"></div>
+  </div>
 </section>
 
 <style>
 #gemSec{padding-bottom:24px}
 .gemtop{display:grid;gap:14px}
 @media(min-width:900px){.gemtop{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-.tgem{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}
-.tgem header{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.tgem{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 14px;margin-bottom:10px}
+.tgem[open]{padding-bottom:12px}
+.tgem>summary .sp{display:block}
 .tgem h4{margin:0;font-family:Cinzel,serif;color:var(--gold);font-size:16px}
 .tgem .sp{font-size:13px;color:var(--mute)}
 .sups{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -291,20 +343,19 @@ details.pob textarea{min-height:90px;font-size:13px}
 .sbar.over i{background:var(--ember)}
 </style>
 <section class="wrap" id="gemSec" hidden>
-  <h2 style="font-size:26px;margin-bottom:6px">Gems</h2>
-  <div class="card" style="margin-bottom:14px"><b id="spiritTxt"></b><div class="sbar" id="spiritBar"><i></i></div><p class="hint" id="spiritHint"></p></div>
+  <div class="card" id="spiritCard" style="margin-bottom:14px"><b id="spiritTxt"></b><div class="sbar" id="spiritBar"><i></i></div><p class="hint" id="spiritHint"></p></div>
   <div class="gemtop">
-    <div><h3 style="font-size:18px;margin-bottom:10px">Doel-opzet van de build</h3><div id="tgems"></div></div>
-    <div><h3 style="font-size:18px;margin-bottom:10px">Mijn gems</h3>
+    <div id="tgBox"><h3 style="font-size:18px;margin-bottom:10px">Doel-opzet van de build</h3><div id="tgems"></div></div>
+    <div id="mygBox"><h3 style="font-size:18px;margin-bottom:10px">Mijn gems</h3>
       <div id="mygems"></div>
       <p class="hint ownonly">"Neem doel-opzet over" zet alle skills van de build in je lijst; vul daarna de supports in die je echt hebt.</p>
       <p class="acts ownonly"><button id="addGem">+ Skill toevoegen</button><button id="copyTarget" class="ghost">Neem doel-opzet over</button></p>
     </div>
   </div>
-  <div class="card" id="buyCard" style="margin-top:14px">
+  <div class="card" id="buyCard">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap">
       <h3 style="font-size:18px;margin:0">Kooplijst supports</h3>
-      <span class="ownonly"><label style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="buyShowDone"> Toon afgevinkt</label> <button class="ghost" id="buyCopy">Kopieer lijst</button></span>
+      <span class="ownonly"><label style="display:inline-flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" style="width:22px;height:22px;flex:none" id="buyShowDone"> Toon afgevinkt</label> <button class="ghost" id="buyCopy">Kopieer lijst</button></span>
     </div>
     <p class="hint" id="buyHint" style="margin:6px 0 10px"></p>
     <div id="buyList"></div>
@@ -338,7 +389,6 @@ details.pob textarea{min-height:90px;font-size:13px}
   </div>
 </section>
 <style>
-#buildSec,#bgBox{scroll-margin-top:150px}
 #buildSec{padding-bottom:24px}
 #buildSec .card{margin-bottom:14px}
 .bslot{display:grid;grid-template-columns:7em minmax(0,1fr) minmax(0,10em) minmax(0,10em);gap:8px;align-items:end;padding:6px 0;border-bottom:1px solid #2a221b}
@@ -352,8 +402,8 @@ details.pob textarea{min-height:90px;font-size:13px}
 .bsave button{font-size:14px;padding:8px 12px;min-height:40px}
 </style>
 <section class="wrap" id="buildSec" hidden>
-  <h2 style="font-size:26px;margin-bottom:6px">Doelbuilds</h2>
-  <p class="hint" style="margin-bottom:14px">Laad een build van Mobalytics, Maxroll of een andere site in. Daarna zie je bij <b>Gear uit je build</b> per slot wat je nodig hebt. Gebruik er gerust twee: een voor het levelen en een voor de endgame.</p>
+  <div id="loadCard">
+  <p class="hint" style="margin:0 0 14px">Laad een build van Mobalytics, Maxroll of een andere site in. Daarna zie je bij <b>Gear uit je build</b> per slot wat je nodig hebt. Gebruik er gerust twee: een voor het levelen en een voor de endgame.</p>
   <div class="card">
     <h3 style="font-size:18px;margin-bottom:10px">Nieuwe build inladen</h3>
     <div class="grid">
@@ -369,16 +419,16 @@ details.pob textarea{min-height:90px;font-size:13px}
       <div class="wide"><label for="nb_use">Wat doen met de build</label><select id="nb_use"><option value="new">Nieuw character maken</option><option value="cur">Op huidig character zetten (vervangt de doelen)</option><option value="save">Alleen bewaren</option></select></div>
       <div class="wide" id="nb_lvlbox"><label for="nb_lvl">Level van je nieuwe character</label><input id="nb_lvl" type="number" min="1" max="100" inputmode="numeric" placeholder="Leeg = level uit de build"></div>
     </div>
-    <p class="hint"><b>Mobalytics:</b> gebruik het liefst de code onder "Path of Building Code" (Copy Code). Daaruit haalt de app gear met alle mods, gems, flasks, jewels en doelen. Staat er geen code, klik dan bij "Build Planner Export" op <b>Download Build File</b> en kies dat bestand hierboven. Alleen de link is niet genoeg, want Mobalytics staat automatisch uitlezen niet toe.</p>
+    <p class="hint"><b>Mobalytics:</b> gebruik het liefst de code onder "Path of Building Code" (Copy Code). Daaruit haalt de app gear met alle mods, gems, flasks, jewels en doelen. Staat er geen code, klik dan bij "Build Planner Export" op <b>Download Build File</b> en kies dat bestand bij "Build-bestand". Alleen de link is niet genoeg, want Mobalytics staat automatisch uitlezen niet toe.</p>
     <p class="hint"><b>Andere bronnen:</b> Op Maxroll in de build-planner via de exportknop naar Path of Building. Een build die je zelf in PoB hebt: Import/Export Build → Generate → Copy.</p>
     <p class="acts"><button id="nb_go" class="main">Build inladen</button><button id="nb_copy" class="ghost">Kopieer gekozen build om aan te passen</button></p>
-    <p class="hint" id="nb_msg"></p>
+    <p class="hint" id="nb_msg" role="status"></p>
+  </div>
   </div>
   <div class="card" id="bSaved">
     <h3 style="font-size:18px;margin-bottom:6px">Opgeslagen builds</h3>
     <p class="hint" style="margin:0">Een character verandert pas als je hier een build voor dat character aanklikt.</p>
     <div id="bList"></div>
-    <p class="hint" id="bMsg" role="status"></p>
   </div>
   <div class="card" id="bEdit">
     <div class="grid" style="align-items:end">
@@ -397,12 +447,11 @@ details.pob textarea{min-height:90px;font-size:13px}
 #backup textarea{min-height:110px;font-size:13px}
 </style>
 <section class="wrap" id="routeSec" hidden style="padding-bottom:24px">
-  <h2 style="font-size:26px;margin-bottom:12px">Build-route</h2>
   <div class="route" id="route"></div>
 </section>
 
 <section class="wrap" id="backup" hidden style="padding-bottom:40px">
-  <details class="card">
+  <details class="card" open style="margin-top:16px">
     <summary style="cursor:pointer;min-height:44px;display:flex;align-items:center"><h3 style="font-size:18px">Back-up en overzetten</h3></summary>
     <p class="hint">Kopieer al je characters als tekst, of plak een eerder gekopieerde back-up om hem terug te zetten.</p>
     <p class="acts"><button id="copyAll">Kopieer back-up</button> <button id="importBtn">Plak back-up terugzetten</button></p>
@@ -516,6 +565,8 @@ let chars=[],others=[],cur=null,viewing=null,tab='mine';
 let fb=null,user=null,unsubMine=null,unsubOthers=null;
 let canSync=false,isAdmin=false,unsubMember=null,unsubReqs=null,unsubMems=null,requests=[],members=[];
 const saveTimers={};
+const openD=new Set();const dk=k=>' data-dk="'+esc(k)+'"'+(openD.has(k)?' open':'');
+document.addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.dk;if(k){if(e.target.open)openD.add(k);else openD.delete(k)}},true);
 const playerName=()=>{try{return localStorage.getItem('poe2gp_name')||''}catch(e){return ''}};
 
 function setSave(t){$('saveState').textContent=t}
@@ -538,7 +589,7 @@ async function initFirebase(){
 }
 
 /* ---------- toegang en goedkeuren ---------- */
-function stopAccess(){[unsubMember,unsubReqs,unsubMems].forEach(f=>f&&f());unsubMember=unsubReqs=unsubMems=null;canSync=false;isAdmin=false;requests=[];members=[];$('pendingBox').hidden=true;$('tabAdmin').hidden=true;if(tab==='admin'){tab='mine'}showView()}
+function stopAccess(){[unsubMember,unsubReqs,unsubMems].forEach(f=>f&&f());unsubMember=unsubReqs=unsubMems=null;canSync=false;isAdmin=false;requests=[];members=[];$('pendingBox').hidden=true;$('tabAdmin').hidden=true;$('menuCount').textContent='';if(tab==='admin'){tab='mine'}showView()}
 function grant(){if(canSync)return;canSync=true;$('pendingBox').hidden=true;startSync()}
 async function checkAccess(){
  const {fsM,db}=fb;stopAccess();
@@ -557,7 +608,7 @@ function watchAdmin(){
  unsubMems=fsM.onSnapshot(fsM.collection(db,'members'),s=>{members=s.docs.map(d=>({id:d.id,...d.data()}));renderAdmin()},()=>{});
 }
 function renderAdmin(){
- const n=requests.length;$('tabAdmin').textContent='Spelers'+(n?' ('+n+')':'');
+ const n=requests.length;$('tabAdmin').textContent='Spelers'+(n?' ('+n+')':'');$('menuCount').textContent=n?' ('+n+')':'';
  const card=(x,btns)=>'<div class="card"><b style="font-family:Cinzel,serif;color:var(--gold)">'+esc(x.name||'Speler')+'</b><p class="hint" style="margin:2px 0 10px">'+esc(x.email||'')+'</p><p class="acts" style="margin:0">'+btns+'</p></div>';
  $('reqList').innerHTML=n?requests.map(r=>card(r,'<button class="main" data-acc="'+esc(r.id)+'">Accepteren</button><button class="ghost" data-rej="'+esc(r.id)+'">Weigeren</button>')).join(''):'<p class="hint">Geen openstaande aanvragen.</p>';
  $('memList').innerHTML=members.length?members.map(m=>card(m,'<button class="ghost" data-revoke="'+esc(m.id)+'">Toegang intrekken</button>')).join(''):'<p class="hint">Nog niemand geaccepteerd (jij hebt als beheerder altijd toegang).</p>';
@@ -579,11 +630,11 @@ async function login(){
 }
 async function logout(){if(fb)await fb.authM.signOut(fb.auth)}
 function renderAcct(){
- const a=$('acct');
- if(!fbReady||!fb){a.innerHTML='';return}
+ const a=$('acct'),m=$('acctMenu');a.innerHTML=m.innerHTML='';
+ if(!fbReady||!fb)return;
  if(user){
-  a.innerHTML='<span>Ingelogd · spelernaam:</span><input id="pName" style="width:9em" maxlength="40" aria-label="Spelernaam" value="'+esc(playerName()||(user.displayName||'').split(' ')[0])+'"><button id="logoutBtn" class="ghost">Uitloggen</button>';
- }else a.innerHTML='<button id="loginBtn" class="main">Inloggen met Google</button>';
+  m.innerHTML='<span>Ingelogd · spelernaam:</span><input id="pName" style="width:9em" maxlength="40" aria-label="Spelernaam" value="'+esc(playerName()||(user.displayName||'').split(' ')[0])+'"><button id="logoutBtn" class="ghost">Uitloggen</button>';
+ }else a.innerHTML='<button id="loginBtn" class="main">Inloggen</button>';
 }
 function startSync(){
  const {fsM,db}=fb;stopSync();
@@ -769,11 +820,12 @@ function renderPlan(){
  const sh=Object.entries(short).map(([k,v])=>v+' '+STATL[k]);
  const gearRes=planSlots(c).reduce((a,s)=>{const it=c.gear[s.k]||{};return a+num(it.fire)+num(it.cold)+num(it.light)+num(it.life)},0);
  const warn=gearRes===0&&(now('fire')+now('cold')+now('light'))>0;
- $('upList').innerHTML=(ups.length?ups.slice(0,4).map(u=>'<li><b>'+esc(u.n)+'</b>'+(u.empty?' (leeg slot)':'')+': '+esc(u.why.join(', ')||'betere rolls')+'</li>').join(''):'<li>Je gear haalt het plan al. Kies een hoger doel of pas het plan aan.</li>')+
+ $('upList').innerHTML=(ups.length?ups.slice(0,4).map(u=>'<li><button class="linkbtn" data-goslot="'+u.k+'">'+esc(u.n)+'</button>'+(u.empty?' (leeg slot)':'')+': '+esc(u.why.join(', ')||'betere rolls')+'</li>').join(''):'<li>Je gear haalt het plan al. Kies een hoger doel of pas het plan aan.</li>')+
   (warn?'<li style="color:var(--fire)">Je huidige gear heeft nog geen stats ingevuld. Importeer je character uit Path of Building of vul per slot de stats in, anders rekent het plan te veel.</li>':'')+
   (sh.length?'<li style="color:var(--fire)">Past niet op je gear: '+esc(sh.join(', '))+'. Vul dit aan met passive tree, charms of runes, of zet minder vast.</li>':'');
  document.querySelectorAll('.slot').forEach(el=>{el.classList.remove('up1');const b=el.querySelector('.badge');if(b)b.remove()});
  ups.slice(0,3).forEach((u,i)=>{const el=document.querySelector('.slot[data-k="'+u.k+'"]');if(!el)return;if(i===0)el.classList.add('up1');el.querySelector('h3').insertAdjacentHTML('beforeend',' <span class="badge">Upgrade '+(i+1)+'</span>')});
+ paintPick('slots');
  for(const s of SLOTS){if(s.k==='weapon')continue;const o=PLAN.out[s.k];const p=(c.plan&&c.plan[s.k])||{};
   const uq=$('pu_'+s.k);if(uq)uq.checked=!!p.uniq;
   for(const f of PF){const el=$('p_'+s.k+'_'+f);if(!el)continue;const x=o&&o[f];
@@ -942,7 +994,7 @@ async function renderGemTargets(){
  $('spiritTxt').textContent='Spirit: '+used+' gebruikt van '+have+(tgt?' · doelbuild vraagt '+tgt:'');
  const bar=$('spiritBar');bar.classList.toggle('over',used>have);bar.firstElementChild.style.width=(have?Math.min(100,used/have*100):0)+'%';
  $('spiritHint').textContent=used>have?'Je gebruikt meer Spirit dan je hebt: haal een Spirit-gem weg, of zoek gear met Spirit (amulet, body armour).':(tgt>have?'Voor de volledige build mis je nog '+(tgt-have)+' Spirit. De zoeklinks voor amulet en body armour houden daar rekening mee.':'');
- if(!b.gems||!b.gems.length){el.innerHTML='<p class="hint">Deze doelbuild heeft geen vaste gem-opzet. Kies een doelbuild, of vul hiernaast zelf je gems in.</p>';return}
+ if(!b.gems||!b.gems.length){el.innerHTML='<p class="hint">Deze doelbuild heeft geen vaste gem-opzet. Kies een doelbuild, of vul bij Mijn gems zelf je gems in.</p>';return}
  const idx=myGemIndex(c);const seq=++gemSeq;
  const all=new Set();(c.gems||[]).forEach(g=>(g.sup||[]).forEach(s=>s&&all.add(s.toLowerCase())));
  const parts=[];
@@ -956,10 +1008,11 @@ async function renderGemTargets(){
     alts.push('<p class="alt"><b>'+esc(s)+'</b>'+(all.has(s.toLowerCase())?' (heb je al, in een andere skill)':'')+(a.length?': '+esc(a.join(' ')):'')+(link?' · <a target="_blank" rel="noopener" href="'+esc(link)+'">zoek op trade</a>':'')+'</p>')}}
   const skillLink=!mine&&GEMSET.has(tg.s)?await tradeUrl(gemQuery(c,tg.s),c.o.league):null;if(seq!==gemSeq)return;
   const skillAlt=!mine?altFor(tg.s):[];
-  parts.push('<div class="tgem"><header><h4>'+esc(tg.s)+'</h4><span class="sp">'+(tg.sp?tg.sp+' Spirit · ':'')+(tg.set?esc(tg.set)+' · ':'')+(mine?'<span style="color:var(--ok)">heb je</span>':'<span style="color:var(--ember)">mis je nog</span>')+'</span></header>'+
+  const okN=tg.sup.filter(s=>mineSup.has(s.toLowerCase())).length;
+  parts.push('<details class="tgem"'+dk('tg_'+tg.s)+'><summary><div><h4>'+esc(tg.s)+'</h4><span class="sp">'+(tg.sp?tg.sp+' Spirit · ':'')+(tg.set?esc(tg.set)+' · ':'')+okN+'/'+tg.sup.length+' supports</span></div><span class="sp">'+(mine?'<span style="color:var(--ok)">heb je</span>':'<span style="color:var(--ember)">mis je nog</span>')+'</span></summary>'+
    (tg.sup.length?'<div class="sups">'+sups+'</div>':'')+
    (!mine&&(skillLink||skillAlt.length||tg.note)?'<p class="alt">'+esc([tg.note||'',...skillAlt].filter(Boolean).join(' '))+(skillLink?' · <a target="_blank" rel="noopener" href="'+esc(skillLink)+'">zoek '+esc(tg.s)+' op trade</a>':'')+'</p>':'')+
-   alts.join('')+'</div>');
+   alts.join('')+'</details>');
  }
  el.innerHTML=parts.join('');
 }
@@ -1304,21 +1357,23 @@ function bgQueries(c,r){
 const BGCUR=[['ex','ex'],['div','div'],['chaos','chaos']];
 const opts=(list,v)=>list.map(([k,t])=>'<option value="'+k+'"'+(String(v)===String(k)?' selected':'')+'>'+t+'</option>').join('');
 // Bouwt de rijen op; paintBuildGear vult alleen de berekende delen, zodat je kunt blijven typen.
+const bgHead=(k,n,it,mode)=>'<details class="bgrow st-'+mode+'"'+dk('bg_'+k)+'><summary><div><h4>'+esc(n)+'</h4><span class="it">'+esc(it)+'</span></div><span class="bgst" id="lgs_'+k+'"></span></summary><div class="bgbody">';
+const bgStatus=(mode,x)=>{const p=mode==='alt'?x.ap:x.price,cu=(mode==='alt'?x.acur:x.cur)||'ex';return mode==='have'?'Heb ik':(mode==='alt'?'Te duur':'')+(num(p)>0?(mode==='alt'?' · ':'')+p+' '+cu:mode==='alt'?'':'Nog kopen')};
 function renderBuildGear(){
  const c=active();if(!c||!$('bgList'))return;const {b,rows}=bgCompute(c);const X=bgState(c);const dis=viewing?' disabled':'';
  const fl=extraRows(b);
- $('bgHint').innerHTML=rows.length||fl.length?'<b>'+esc(b.name)+'</b>. Zoek elk item op de trade-site en vul de prijs in. Te duur of niet te vinden? Zet de status op <b>Te duur</b> om een goedkoper alternatief te zoeken. Stats die je dan mist, verdeelt de app over je andere items.'+(num(c.level)<=1?'<br><span class="bgwarn">Je character staat op level 1. Vul bovenaan je echte level in, want de app rekent daarmee.</span>':'')
-  :'Deze build heeft nog geen gear. Laad een build in bij <a href="#buildSec">Doelbuilds</a>, of kies een andere doelbuild bij je character.';
+ $('bgHint').innerHTML=rows.length||fl.length?'<b>'+esc(b.name)+'</b>. Zoek elk item op de trade-site en vul de prijs in. Te duur of niet te vinden? Zet de status op <b>Te duur</b> om een goedkoper alternatief te zoeken. Stats die je dan mist, verdeelt de app over je andere items.'+(num(c.level)<=1?'<br><span class="bgwarn">Je character staat op level 1. De app rekent daarmee.</span> '+(viewing?'':'<button class="linkbtn" data-go="char.info">Vul je echte level in</button>')+'':'')
+  :'Deze build heeft nog geen gear. Laad een build in bij <button class="linkbtn" data-go="builds.load">Builds</button>, of kies een andere doelbuild bij je character.';
  const ctl=(k,x,mode,alt)=>'<div class="bgctl"><div><label for="lg_'+k+'_st">Status</label><select id="lg_'+k+'_st" data-lg="'+k+'" data-lf="st"'+dis+'>'+opts([['need','Nog kopen'],['have','Heb ik'],...(alt?[['alt','Te duur']]:[])],mode)+'</select></div>'+
   '<div><label for="lg_'+k+'_price">Prijs</label><input id="lg_'+k+'_price" data-lg="'+k+'" data-lf="price" type="number" min="0" step="any" inputmode="decimal" value="'+esc(x.price??'')+'"'+dis+'></div><div><label for="lg_'+k+'_cur">Munt</label><select id="lg_'+k+'_cur" data-lg="'+k+'" data-lf="cur"'+dis+'>'+opts(BGCUR,x.cur||'ex')+'</select></div></div>';
  $('bgList').innerHTML=rows.map(r=>{const k=r.s.k,x=r.x;
   const fields=k==='weapon'?[]:BGF.filter(f=>(f!=='ms'||r.s.ms)&&(f!=='spirit'||r.s.spirit)&&(!ATTR[f]||r.s.attrs.includes(f)));
-  return '<div class="bgrow st-'+r.mode+'" data-row="'+k+'"><div><h4>'+esc(r.s.n)+'</h4><div class="it">'+esc(r.bs.goal||r.bs.u&&r.bs.u[0].name||'Rare')+'</div><div class="need" id="lgn_'+k+'"></div><div class="links" id="lgl_'+k+'"></div><div class="bgwarn" id="lgw_'+k+'"></div>'+modList(r.bs.mods)+'</div>'+ctl(k,x,r.mode,true)+
+  return bgHead(k,r.s.n,r.bs.goal||r.bs.u&&r.bs.u[0].name||'Rare',r.mode)+'<div><div class="need" id="lgn_'+k+'"></div><div class="links" id="lgl_'+k+'"></div><div class="bgwarn" id="lgw_'+k+'"></div>'+modList(r.bs.mods)+'</div>'+ctl(k,x,r.mode,true)+
   (r.mode==='alt'?'<div class="bgalt"><div class="bgtop"><div><label for="lg_'+k+'_pct">Hoeveel van de stats</label><select id="lg_'+k+'_pct" data-lg="'+k+'" data-lf="pct"'+dis+'>'+opts([[80,'80% (iets goedkoper)'],[60,'60% (goedkoop)'],[40,'40% (heel goedkoop)']],r.pct)+'</select></div><a class="btn main" id="lga_'+k+'" target="_blank" rel="noopener">Zoek alternatief</a>'+
    '<div style="width:6em"><label for="lg_'+k+'_ap">Prijs</label><input id="lg_'+k+'_ap" data-lg="'+k+'" data-lf="ap" type="number" min="0" step="any" inputmode="decimal" value="'+esc(x.ap??'')+'"'+dis+'></div><div style="width:5.5em"><label for="lg_'+k+'_acur">Munt</label><select id="lg_'+k+'_acur" data-lg="'+k+'" data-lf="acur"'+dis+'>'+opts(BGCUR,x.acur||'ex')+'</select></div></div>'+
    '<div class="need" id="lgm_'+k+'"></div>'+(r.uniq?'<div class="hint">Het speciale effect van de unique heb je met een rare niet.</div>':'')+
-   (fields.length?'<div><div class="hint">Iets gevonden? Vul de stats van dat item in, dan rekent de app daarmee. Leeg = het zoekminimum.</div><div class="mini">'+fields.map(f=>'<div><label for="lg_'+k+'_v_'+f+'">'+STATL[f]+'</label><input id="lg_'+k+'_v_'+f+'" data-lg="'+k+'" data-lf="v" data-lv="'+f+'" type="number" inputmode="numeric" placeholder="'+(r.min[f]||0)+'" value="'+esc((x.v||{})[f]??'')+'"'+dis+'></div>').join('')+'</div></div>':'')+'</div>':'')+'</div>'}).join('')+
- fl.map(f=>{const k=f.k,x=X[k]||{},bf=f.it,mode=x.st==='have'?'have':'need';return '<div class="bgrow st-'+mode+'"><div><h4>'+esc(f.n)+'</h4><div class="it">'+esc(bf.goal||bf.u.name)+'</div><div class="links" id="lgl_'+k+'"></div>'+modList(bf.mods)+'</div>'+ctl(k,x,mode,false)+'</div>'}).join('');
+   (fields.length?'<div><div class="hint">Iets gevonden? Vul de stats van dat item in, dan rekent de app daarmee. Leeg = het zoekminimum.</div><div class="mini">'+fields.map(f=>'<div><label for="lg_'+k+'_v_'+f+'">'+STATL[f]+'</label><input id="lg_'+k+'_v_'+f+'" data-lg="'+k+'" data-lf="v" data-lv="'+f+'" type="number" inputmode="numeric" placeholder="'+(r.min[f]||0)+'" value="'+esc((x.v||{})[f]??'')+'"'+dis+'></div>').join('')+'</div></div>':'')+'</div>':'')+'</div></details>'}).join('')+
+ fl.map(f=>{const k=f.k,x=X[k]||{},bf=f.it,mode=x.st==='have'?'have':'need';return bgHead(k,f.n,bf.goal||bf.u.name,mode)+'<div><div class="links" id="lgl_'+k+'"></div>'+modList(bf.mods)+'</div>'+ctl(k,x,mode,false)+'</div></details>'}).join('');
  paintBuildGear();
 }
 let bgSeq=0;
@@ -1329,14 +1384,14 @@ async function paintBuildGear(){
  const list=o=>Object.entries(o).map(([f,v])=>statTxt(f,v)).join(', ');
  const max=num(c.o.pmax)?toEx(c.o.pmax,{divine:'div',chaos:'chaos'}[c.o.cur]||'ex'):0;let total=0,open=0;
  const count=(p,cu)=>{if(num(p)>0)total+=toEx(p,cu);else open++};
- for(const r of rows){const k=r.s.k,x=r.x;
+ for(const r of rows){const k=r.s.k,x=r.x;$('lgs_'+k).textContent=bgStatus(r.mode,x);
   const set=(id,h)=>{const e=$(id+k);if(e)e.innerHTML=h};
   set('lgn_',k==='weapon'&&r.bs.phys?'<span class="chip g">'+r.bs.phys+'% Phys</span>':chips(r.B,r.mode==='alt'?{}:r.adj));
   if(r.mode==='alt')set('lgm_',chips(r.min,r.adj));
   set('lgw_',max&&r.mode==='need'&&num(x.price)>0&&toEx(x.price,x.cur)>max?'Boven je max. prijs. Zet de status op "Te duur" voor een alternatief.':'');
   if(r.mode==='need')count(x.price,x.cur);else if(r.mode==='alt')count(x.ap,x.acur);
  }
- for(const f of extraRows(b)){const x=X[f.k]||{};if(x.st!=='have')count(x.price,x.cur)}
+ for(const f of extraRows(b)){const x=X[f.k]||{};$('lgs_'+f.k).textContent=bgStatus(x.st==='have'?'have':'need',x);if(x.st!=='have')count(x.price,x.cur)}
  $('bgSum').innerHTML=total||open?'<p><b>Nog te kopen: '+esc(total?fmtEx(total):'nog geen prijzen')+'</b>'+(open?' ('+open+' zonder prijs)':'')+(total?'<br><span class="hint">Gerekend met 1 div = '+divRate()+' ex. De koers pas je aan bij de verkooplijst.</span>':'')+'</p>'+
   (Object.keys(R.loss).length?'<p>Door je alternatieven lever je in: '+esc(list(R.loss))+'.</p><ul>'+
    (Object.keys(R.spare).length?'<li>Kun je missen, want je haalt je doel nog: '+esc(list(R.spare))+'.</li>':'')+
@@ -1370,7 +1425,7 @@ function renderBuildEditor(){
  renderBuildList();
  const opts=Object.entries(customBuilds).map(([k,b])=>[k,b.name]);
  const sel=$('be_sel');
- if(!opts.length){sel.innerHTML='<option value="">Nog geen eigen builds</option>';$('be_body').innerHTML='<p class="hint">Importeer hierboven een build, of kopieer een bestaande build om aan te passen.</p>';$('be_linkbox').innerHTML='';return}
+ if(!opts.length){sel.innerHTML='<option value="">Nog geen eigen builds</option>';$('be_body').innerHTML='<p class="hint">Laad eerst een build in bij <b>Inladen</b>, of kopieer daar een bestaande build om aan te passen.</p>';$('be_linkbox').innerHTML='';return}
  if(!customBuilds[editId])editId=(cur&&customBuilds[cur.build])?cur.build:opts[0][0];
  fillSelect(sel,opts,editId);
  const b=customBuilds[editId];
@@ -1405,6 +1460,41 @@ function onBuildInput(t){
 
 /* ---------- weergave ---------- */
 function fillSelect(el,opts,val){el.innerHTML=opts.map(([v,t])=>'<option value="'+esc(v)+'">'+esc(t)+'</option>').join('');el.value=val??''}
+const ico=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
+const VIEWS={
+ char:{n:'Character',i:ico('M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0'),subs:[['gaps','Overzicht'],['info','Gegevens'],['stats','Stats'],['route','Route']]},
+ gear:{n:'Gear',i:ico('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6Z'),subs:[['buy','Kopen'],['slots','Per slot'],['plan','Upgradeplan'],['flasks','Flasks']]},
+ gems:{n:'Gems',i:ico('M7 4h10l4 6-9 11L3 10ZM3 10h18'),subs:[['target','Doel-opzet'],['mine','Mijn gems'],['shop','Kooplijst']]},
+ sell:{n:'Verkoop',i:ico('M4 12V4h8l9 9-8 8ZM8 8h.01'),subs:[['list','Verkoop']]},
+ builds:{n:'Builds',i:ico('M5 4h11l3 3v13H5ZM9 10h6M9 14h6'),subs:[['load','Inladen'],['saved','Opgeslagen'],['edit','Bewerken']]}
+};
+// Welk blok hoort bij welk scherm. Op een breed scherm staan een paar onderdelen naast elkaar (MERGE).
+const BLOCKS={charCol:'char.info char.stats',charCard:'char.info',statCard:'char.stats',gapCard:'char.gaps',searchOpts:'gear.buy gear.slots gear.flasks',bgBox:'gear.buy',planBox:'gear.plan',slotsBox:'gear.slots',flaskBox:'gear.flasks',
+ spiritCard:'gems.target gems.mine',tgBox:'gems.target',mygBox:'gems.mine',buyCard:'gems.shop',loadCard:'builds.load',bSaved:'builds.saved',bEdit:'builds.edit'};
+const MERGE={'char.info':'char.gaps','char.stats':'char.gaps','gems.mine':'gems.target'};
+const wide=matchMedia('(min-width:900px)');
+const PICK={slots:'weapon',flasks:'life'};
+const lastSub={};
+let view='char.gaps';
+const fromHash=()=>{const h=location.hash.slice(1);const [v,s]=h.split('.');return VIEWS[v]&&(h==='char.backup'||VIEWS[v].subs.some(x=>x[0]===s))?h:'char.gaps'};
+function go(v,s){
+ if(tab!=='mine'&&!viewing)tab='mine';
+ const next=v+'.'+(s||lastSub[v]||VIEWS[v].subs[0][0]);
+ if(next!==view)history.pushState(null,'','#'+next);
+ view=next;$('goMsg').textContent='';$('newPanel').hidden=true;closeMenu();
+ showView();scrollTo(0,0);
+}
+function closeMenu(){$('menuPanel').hidden=true;$('menuBtn').setAttribute('aria-expanded','false')}
+function paintPick(w){
+ const c=active();const el=$(w+'Pick');if(!c||!el)return;const L=w==='slots'?SLOTS:FLASKS,items=(w==='slots'?c.gear:c.flasks)||{};
+ const ups=w==='slots'&&PLAN?PLAN.ups.slice(0,3).map(u=>u.k):[];
+ el.innerHTML=L.map(s=>{const i=ups.indexOf(s.k);return '<button id="pk_'+w+'_'+s.k+'" data-pick="'+w+'" data-key="'+s.k+'" aria-pressed="'+(PICK[w]===s.k)+'"><span>'+esc(s.n)+(i>=0?' <i title="Upgrade '+(i+1)+'">▲'+(i+1)+'</i>':'')+'</span><small>'+esc((items[s.k]||{}).name||'Leeg')+'</small></button>'}).join('');
+ document.querySelectorAll('#'+w+' .slot').forEach(e=>e.hidden=!wide.matches&&(e.dataset.k||e.dataset.fk)!==PICK[w]);
+}
+function renderOptSum(){
+ const o=active().o;const txt=id=>$(id).selectedOptions[0]?.textContent||'';
+ $('optSum').textContent=txt('o_status')+(num(o.pmax)?', max. '+o.pmax+' '+(o.cur||'exalted'):', geen max. prijs');
+}
 function showView(){
  const has=chars.length>0;const mine=tab==='mine';
  $('tabMine').setAttribute('aria-pressed',mine&&!viewing?'true':'false');
@@ -1412,12 +1502,26 @@ function showView(){
  $('othersSec').hidden=tab!=='others'||!!viewing;
  $('adminSec').hidden=tab!=='admin'||!isAdmin;
  $('tabAdmin').setAttribute('aria-pressed',tab==='admin'?'true':'false');
- $('empty').hidden=!(mine&&!has&&!viewing);
- if(tab==='admin'){for(const id of ['empty','app','slotSec','gemSec','sellSec','routeSec','backup','buildSec'])$(id).hidden=true;$('charSel').hidden=true;$('newBtn').hidden=true;$('roBanner').hidden=true;return}
  const showChar=!!viewing||(mine&&has);
- for(const id of ['app','slotSec','gemSec','sellSec','routeSec'])$(id).hidden=!showChar;
- $('buildSec').hidden=!(mine&&!viewing);
- $('backup').hidden=!(mine&&!viewing);
+ const own=mine&&!viewing;
+ let [v,sub]=view.split('.');
+ if((v==='builds'||sub==='backup')&&viewing||!has&&!viewing&&v!=='builds'){v='char';sub='gaps'}
+ let at=v+'.'+sub;if(wide.matches&&MERGE[at]){at=MERGE[at];sub=at.split('.')[1]}
+ if(sub!=='backup')lastSub[v]=sub;
+ $('empty').hidden=!(own&&!has&&v==='char');
+ $('app').hidden=!(showChar&&['char.gaps','char.info','char.stats'].includes(at));
+ $('routeSec').hidden=!(showChar&&at==='char.route');
+ $('slotSec').hidden=!(showChar&&v==='gear');$('gemSec').hidden=!(showChar&&v==='gems');$('sellSec').hidden=!(showChar&&v==='sell');
+ $('buildSec').hidden=!(own&&v==='builds');
+ $('backup').hidden=!(own&&v==='char'&&(!has||at==='char.backup'));
+ const on=x=>x===at||wide.matches&&MERGE[x]===at;
+ for(const id in BLOCKS)$(id).hidden=!BLOCKS[id].split(' ').some(on);
+ const shown=showChar||own;
+ $('nav').innerHTML=Object.entries(VIEWS).filter(([k])=>viewing?k!=='builds':has||k==='char'||k==='builds').map(([k,x])=>'<button id="nav_'+k+'" data-go="'+k+'"'+(shown&&k===v?' aria-current="page"':'')+'>'+x.i+x.n+'</button>').join('');
+ const subs=VIEWS[v].subs.filter(([k])=>!(wide.matches&&MERGE[v+'.'+k]));
+ $('subs').hidden=!shown||subs.length<2||v==='char'&&!showChar;
+ $('subs').innerHTML=subs.map(([k,n])=>'<button id="sub_'+k+'" data-go="'+v+'.'+k+'"'+(k===sub?' aria-current="true"':'')+'>'+n+'</button>').join('');
+ document.body.classList.toggle('haschar',own&&has);
  $('charSel').hidden=!(mine&&has&&!viewing);$('newBtn').hidden=!(mine&&!viewing);
  $('roBanner').hidden=!viewing;
  document.querySelectorAll('.ownonly').forEach(e=>e.hidden=!!viewing);
@@ -1477,6 +1581,7 @@ function renderFlasks(){
   '<div><label for="fl_'+f.k+'_mods">Mods</label><textarea id="fl_'+f.k+'_mods" class="flmods" data-ff="mods" placeholder="bijv. 44% increased Amount Recovered">'+esc(it.mods||'')+'</textarea></div>'+
   '<div class="acts"><a class="btn main" id="flgo_'+f.k+'" target="_blank" rel="noopener">Zoek op trade</a>'+(bs.u?'<a class="btn" id="flu_'+f.k+'" target="_blank" rel="noopener">'+esc(bs.u.name)+'</a>':'')+'</div></article>'}).join('');
  const ro=!!viewing;el.querySelectorAll('input,textarea').forEach(e=>e.disabled=ro);
+ paintPick('flasks');
  updateFlaskLinks();
 }
 let flaskSeq=0;
@@ -1492,7 +1597,7 @@ async function updateFlaskLinks(){
 let linkSeq=0;
 async function renderDerived(){
  const c=active();if(!c)return;
- renderGaps();renderRoute();renderGemTargets();renderBuyList();renderPlan();renderBuildGear();updateFlaskLinks();
+ renderOptSum();renderGaps();renderRoute();renderGemTargets();renderBuyList();renderPlan();renderBuildGear();updateFlaskLinks();
  const seq=++linkSeq;const b=getBuild(c.build);
  for(const s of SLOTS){
   const {q,needs}=buildQuery(c,s);
@@ -1565,7 +1670,7 @@ function onChange(e){
  else if(id==='o_chaos')c.o.chaos=t.checked;
  else if(t.closest&&t.closest('.mygem')){const i=+t.closest('.mygem').dataset.gi;const g=c.gems[i];if(!g)return;if(t.dataset.gs!=null){g.sup=g.sup||[];g.sup[+t.dataset.gs]=t.value}else if(t.dataset.gf==='skill')g.skill=t.value;else g[t.dataset.gf]=t.value===''?'':num(t.value);persist(c);renderGemTargets();renderBuyList();return}
  else if(t.dataset&&(t.dataset.pk||t.dataset.pu)){planInput(t);return}
- else if(id.startsWith('fl_')){const k=t.closest('.slot').dataset.fk;const f=t.dataset.ff;c.flasks=c.flasks||{};const it=c.flasks[k]=c.flasks[k]||{};it[f]=f==='uniq'?t.checked:t.value;persist(c);updateFlaskLinks();return}
+ else if(id.startsWith('fl_')){const k=t.closest('.slot').dataset.fk;const f=t.dataset.ff;c.flasks=c.flasks||{};const it=c.flasks[k]=c.flasks[k]||{};it[f]=f==='uniq'?t.checked:t.value;persist(c);paintPick('flasks');updateFlaskLinks();return}
  else if(id.startsWith('g_')){const k=t.closest('.slot').dataset.k;const f=t.dataset.f;c.gear[k]=c.gear[k]||{};c.gear[k][f]=f==='name'?t.value:(t.value===''?'':num(t.value))}
  else return;
  persist(c);renderDerived();
@@ -1577,17 +1682,22 @@ function addChar(c){chars.push(c);cur=c;viewing=null;tab='mine';persist(c);$('ne
 document.addEventListener('click',async e=>{
  const t=e.target.closest('button');if(!t)return;
  const id=t.id;
- if(id==='planFromBuild')planFromBuild();
+ if(t.dataset.go){const [v,s]=t.dataset.go.split('.');go(v,s);$(id)?.focus({preventScroll:true})}
+ else if(t.dataset.goslot){PICK.slots=t.dataset.goslot;go('gear','slots');paintPick('slots');if(wide.matches)document.querySelector('.slot[data-k="'+PICK.slots+'"]').scrollIntoView({block:'center'})}
+ else if(t.dataset.pick){PICK[t.dataset.pick]=t.dataset.key;paintPick(t.dataset.pick);$(id).focus({preventScroll:true})}
+ else if(id==='menuBtn'){const m=$('menuPanel');m.hidden=!m.hidden;$('newPanel').hidden=true;t.setAttribute('aria-expanded',String(!m.hidden))}
+ else if(id==='menuBackup'){viewing=null;tab='mine';go('char','backup')}
+ else if(id==='planFromBuild')planFromBuild();
  else if(id==='planReset')planReset();
  else if(id==='loginBtn')login();
  else if(id==='logoutBtn')logout();
- else if(id==='tabMine'){tab='mine';viewing=null;renderSelect();if(cur)renderForm()}
- else if(id==='tabAdmin'&&isAdmin){tab='admin';viewing=null;renderAdmin();showView()}
+ else if(id==='tabMine'){tab='mine';viewing=null;renderSelect();if(cur)renderForm();go('char','gaps')}
+ else if(id==='tabAdmin'&&isAdmin){tab='admin';viewing=null;closeMenu();renderAdmin();showView();scrollTo(0,0)}
  else if(t.dataset.acc||t.dataset.rej||t.dataset.revoke){adminAction(t)}
- else if(id==='tabOthers'){tab='others';viewing=null;renderOthers();showView()}
+ else if(id==='tabOthers'){tab='others';viewing=null;closeMenu();renderOthers();showView();scrollTo(0,0)}
  else if(id==='roBack'){viewing=null;tab='others';renderOthers();showView()}
- else if(id==='roCopy'&&viewing){const c=Object.assign(clone(viewing),{id:uid(),name:viewing.name+' (kopie)',public:false});delete c._owner;addChar(c)}
- else if(t.dataset.oid){const o=others.find(x=>x.id===t.dataset.oid);if(!o)return;viewing=o.data;$('roText').textContent='Je bekijkt '+(o.data.name||'een character')+' van '+o.ownerName+'. Alleen lezen.';showView();renderForm();scrollTo(0,0)}
+ else if(id==='roCopy'&&viewing){const c=Object.assign(clone(viewing),{id:uid(),name:viewing.name+' (kopie)',public:false});delete c._owner;addChar(c);go('char','gaps')}
+ else if(t.dataset.oid){const o=others.find(x=>x.id===t.dataset.oid);if(!o)return;viewing=o.data;$('roText').textContent='Je bekijkt '+(o.data.name||'een character')+' van '+o.ownerName+'. Alleen lezen.';renderForm();go('char','gaps')}
  else if(id==='addGem'&&cur){cur.gems=cur.gems||[];cur.gems.push({skill:'',level:'',spirit:'',sup:[]});persist(cur);renderMyGems();renderGemTargets();renderBuyList();const i=cur.gems.length-1;$('gm_'+i+'_skill')?.focus()}
  else if(t.dataset.delgem!=null&&cur&&!viewing){cur.gems.splice(+t.dataset.delgem,1);persist(cur);renderMyGems();renderGemTargets();renderBuyList()}
  else if(id==='buyCopy'){const c=active();const txt=buyListText(c);try{await navigator.clipboard.writeText(txt);t.textContent='Gekopieerd'}catch(err){prompt('Kopieer de lijst:',txt)}setTimeout(()=>t.textContent='Kopieer lijst',1500)}
@@ -1600,31 +1710,31 @@ document.addEventListener('click',async e=>{
    const b=res.b;customBuilds[b.id]=b;persistBuild(b);editId=b.id;
    $('nb_code').value='';$('nb_name').value='';$('nb_url').value='';$('nb_file').value='';$('nb_setbox').hidden=true;
    msg.textContent='Geïmporteerd: '+b.name+' · '+b.gems.length+' skills, '+Object.keys(b.slots).length+' slots'+(b.jewels?', '+b.jewels.length+' jewels':'')+'.'+
-    (isFile&&Object.values(b.slots).some(s=>!s.u&&!s.st)?' Voor rares zonder getallen rekent de app zelf uit welke stats je nodig hebt.':'')+(res.unk?' '+res.unk+' gem-namen herkende ik niet zeker: controleer die hieronder.':'')+(res.skipped.length?' Overgeslagen, geen slot in de app: '+res.skipped.join(', ')+'.':'');
+    (isFile&&Object.values(b.slots).some(s=>!s.u&&!s.st)?' Voor rares zonder getallen rekent de app zelf uit welke stats je nodig hebt.':'')+(res.unk?' '+res.unk+' gem-namen herkende ik niet zeker: controleer die bij Builds, Bewerken.':'')+(res.skipped.length?' Overgeslagen, geen slot in de app: '+res.skipped.join(', ')+'.':'');
    const how=$('nb_use').value;
    if(how==='new'||(how==='cur'&&!cur)){const lv=$('nb_lvl').value;charFromBuild(b,lv);$('nb_lvl').value='';
-    msg.textContent+=' Nieuw character gemaakt: '+cur.name+', level '+cur.level+'.'+(num(lv)||num(b.lvl)?'':' In de build staat geen level, dus vul je eigen level in bij je character. De app rekent daarmee.');$('bgBox').scrollIntoView()}
-   else if(how==='cur'){useBuild(b);$('bgBox').scrollIntoView()}
+    msg.textContent+=' Nieuw character gemaakt: '+cur.name+', level '+cur.level+'.'+(num(lv)||num(b.lvl)?'':' In de build staat geen level, dus vul je eigen level in bij je character. De app rekent daarmee.');go('gear','buy');$('goMsg').textContent=msg.textContent}
+   else if(how==='cur'){useBuild(b);go('gear','buy');$('goMsg').textContent=msg.textContent}
    else{renderBuildEditor();fillSelect($('c_build'),buildOptions(),cur&&cur.build)}}
   catch(err){msg.textContent=isFile||file?'Dit bestand kon ik niet lezen. Kies het .build-bestand dat je bij "Download Build File" krijgt.':err.message==='link'?'Dat is een link. Plak de link in het vak "Link naar de guide" en de PoB-code in het grote vak.':'Deze code kon ik niet lezen. Kopieer hem opnieuw uit de guide of uit Path of Building.'}
  }
- else if(id==='nb_copy'){const src=getBuild(cur?cur.build:'general');const b=Object.assign(clone({...src,id:undefined}),{id:'b_'+uid(),name:src.name+' (kopie)'});b.slots=b.slots||{};b.gems=b.gems||[];b.ms=b.ms||[];customBuilds[b.id]=b;persistBuild(b);editId=b.id;renderBuildEditor();fillSelect($('c_build'),buildOptions(),cur&&cur.build);$('nb_msg').textContent='Kopie gemaakt: '+b.name+'. Pas hem hieronder aan.'}
+ else if(id==='nb_copy'){const src=getBuild(cur?cur.build:'general');const b=Object.assign(clone({...src,id:undefined}),{id:'b_'+uid(),name:src.name+' (kopie)'});b.slots=b.slots||{};b.gems=b.gems||[];b.ms=b.ms||[];customBuilds[b.id]=b;persistBuild(b);editId=b.id;renderBuildEditor();fillSelect($('c_build'),buildOptions(),cur&&cur.build);$('nb_msg').textContent='Kopie gemaakt: '+b.name+'.';go('builds','edit')}
  else if(id==='be_addgem'&&customBuilds[editId]){customBuilds[editId].gems.push({s:'',sp:0,sup:[]});persistBuild(customBuilds[editId]);renderBuildEditor()}
  else if(t.dataset.bdel!=null&&customBuilds[editId]){customBuilds[editId].gems.splice(+t.dataset.bdel,1);persistBuild(customBuilds[editId]);renderBuildEditor();if(cur&&cur.build===editId)renderDerived()}
- else if(id==='be_use'&&cur&&customBuilds[editId]){useBuild(customBuilds[editId]);$('bgBox').scrollIntoView()}
+ else if(id==='be_use'&&cur&&customBuilds[editId]){useBuild(customBuilds[editId]);go('gear','buy')}
  else if(id==='be_del'&&customBuilds[editId]){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Zeker? Klik nogmaals';return}await deleteBuild(editId);editId=null;renderBuildEditor();if(cur)renderForm()}
- else if(t.dataset.bnew){charFromBuild(getBuild(t.dataset.bnew));$('bMsg').textContent='Nieuw character gemaakt: '+cur.name+'.';$('bgBox').scrollIntoView()}
- else if(t.dataset.bcur&&cur){useBuild(getBuild(t.dataset.bcur));$('bMsg').textContent=(cur.name||'Je character')+' gebruikt nu '+getBuild(cur.build).name+'.';$('bgBox').scrollIntoView()}
+ else if(t.dataset.bnew){charFromBuild(getBuild(t.dataset.bnew));go('gear','buy');$('goMsg').textContent='Nieuw character gemaakt: '+cur.name+'.'}
+ else if(t.dataset.bcur&&cur){useBuild(getBuild(t.dataset.bcur));go('gear','buy');$('goMsg').textContent=(cur.name||'Je character')+' gebruikt nu '+getBuild(cur.build).name+'.'}
  else if(id==='sellAdd'){const c=cur;if(!c||viewing)return;c.sell=c.sell||[];const it={id:uid(),name:'',note:'',price:1,cur:'ex',st:'sell'};c.sell.unshift(it);if($('sellFilter').value==='sold')$('sellFilter').value='open';persist(c);renderSell();const n=$('sl_'+it.id+'_name');if(n)n.focus()}
  else if(t.dataset.delsell){const c=cur;if(!c||viewing)return;c.sell=(c.sell||[]).filter(x=>x.id!==t.dataset.delsell);persist(c);renderSell()}
- else if(id==='newBtn')$('newPanel').hidden=!$('newPanel').hidden;
+ else if(id==='newBtn'){$('newPanel').hidden=!$('newPanel').hidden;closeMenu()}
  else if(id==='newCancel')$('newPanel').hidden=true;
- else if(id==='newBlank'||id==='emptyBlank')addChar(blankChar());
- else if(id==='newLoad'||id==='emptyLoad'){$('newPanel').hidden=true;$('nb_use').value='new';$('nb_lvlbox').hidden=false;$('buildSec').scrollIntoView()}
+ else if(id==='newBlank'||id==='emptyBlank'){addChar(blankChar());go('char','info')}
+ else if(id==='newLoad'||id==='emptyLoad'){$('newPanel').hidden=true;$('nb_use').value='new';$('nb_lvlbox').hidden=false;go('builds','load')}
  else if(id==='delChar'){
   if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='Zeker? Klik nogmaals om '+(cur.name||'dit character')+' te verwijderen';return}
   t.dataset.sure='';t.textContent='Character verwijderen';
-  await removeChar(cur);cur=chars[0]||null;renderSelect();if(cur)renderForm();
+  await removeChar(cur);cur=chars[0]||null;renderSelect();if(cur)renderForm();go('char','gaps');
  }
  else if(id==='pobBtn'){
   const c=cur;if(!c)return;const msg=$('pobMsg');
@@ -1661,7 +1771,11 @@ $('nb_use').addEventListener('change',e=>{$('nb_lvlbox').hidden=e.target.value!=
 $('be_sel').addEventListener('change',e=>{editId=e.target.value;renderBuildEditor()});
 $('charSel').addEventListener('change',e=>{cur=chars.find(c=>c.id===e.target.value)||cur;renderForm()});
 
+addEventListener('popstate',()=>{view=fromHash();if(tab!=='mine'&&!viewing)tab='mine';closeMenu();showView();scrollTo(0,0)});
+wide.addEventListener('change',()=>{showView();paintPick('slots');paintPick('flasks')});
+
 /* ---------- start ---------- */
+view=fromHash();
 $('gemList').innerHTML=GEMS.map(n=>'<option value="'+esc(n)+'">').join('');
 chars=localLoad();cur=chars[0]||null;
 chars.forEach(c=>{if(!Array.isArray(c.gems))c.gems=[]});
