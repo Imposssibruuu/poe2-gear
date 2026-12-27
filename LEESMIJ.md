@@ -71,27 +71,27 @@ Log daarna in met **Inloggen met Google**. Characters die je al op dat apparaat 
 
 ## Anderen laten meedoen
 
-Stuur ze gewoon het adres. Ze loggen in met hun eigen Google-account en zien alleen hun eigen characters, plus de characters die anderen op "zichtbaar" hebben gezet (tab **Van anderen**). Wil je een character privé houden, zet dan het vinkje "Zichtbaar voor andere spelers" uit.
+Stuur ze gewoon het adres. Ze loggen in met hun eigen Google-account en zien alleen hun eigen characters, plus de characters die anderen op "zichtbaar" hebben gezet (**Menu → Van anderen**). Wil je een character privé houden, zet dan het vinkje "Zichtbaar voor andere spelers" uit.
 
-Let op: andere spelers zien je **spelernaam** (bovenin aan te passen) en je zichtbare characters, niet je e-mailadres.
+Let op: andere spelers zien je **spelernaam** (aan te passen in het menu) en je zichtbare characters, niet je e-mailadres.
 
 ## Importeren uit Path of Building
 
 1. Importeer je character in Path of Building (PoE2) via je account.
 2. Klik in PoB op **Import/Export Build → Export** en kopieer de code.
-3. Open in de app **Importeer uit Path of Building**, plak de code en klik **Importeren**.
+3. Open in de app **Character → Gegevens → Importeer uit Path of Building**, plak de code en klik **Importeren**.
 
 De app vult je level, stats (life, Spirit, attributes, resistances) en je gear per slot in. Controleer de waarden even met je character-scherm in de game.
 
 ## Een build inladen (Mobalytics, Maxroll)
 
-1. Ga in de app naar **Doelbuilds**.
+1. Ga in de app naar **Builds → Inladen**.
 2. Kies wat de guide aanbiedt:
    - **Mobalytics, met getallen:** onder de build bij "Path of Building Code" → **Copy Code**, en plak die.
    - **Mobalytics, zonder PoB-code:** bij "Build Planner Export" → **Download Build File**, en kies dat `.build`-bestand. Rares staan daar vaak zonder getallen in; de app rekent dan zelf uit welke stats je nodig hebt.
    - **Maxroll:** in de build-planner via de exportknop naar Path of Building.
 3. Kies wat je met de build wilt: een nieuw character maken (standaard), op je huidige character zetten of alleen bewaren.
-4. Klik **Build inladen**. Je komt dan bij **Gear uit je build**. Aanpassen kan bij "Build bewerken".
+4. Klik **Build inladen**. Je komt dan bij **Gear uit je build**. Aanpassen kan bij **Builds → Bewerken**.
 
 Bij **Opgeslagen builds** staan al je builds, ook Titan. Daar maak je er een nieuw character van, of zet je de build op je huidige character. Een bestaand character verandert alleen als je dat zelf aanklikt.
 
@@ -118,5 +118,5 @@ Firebase (Spark-abonnement) en GitHub Pages zijn gratis. De gratis limieten van 
 ## Spelers toelaten (goedkeuring)
 - Alleen jij (beheerder, ID in `firebase-config.js` en `firestore.rules`) kunt spelers accepteren.
 - Een nieuwe speler logt in met Google en ziet "Wacht op goedkeuring". De app werkt dan alleen lokaal.
-- Jij ziet bovenin het tabblad **Spelers (1)**. Daar kies je **Accepteren** of **Weigeren**. Ook kun je daar iemand de toegang weer afnemen.
+- Bij de menuknop staat een getal zodra er een aanvraag is. Open **Menu → Spelers (1)**. Daar kies je **Accepteren** of **Weigeren**. Ook kun je daar iemand de toegang weer afnemen.
 - Na het accepteren gaat het synchroniseren bij die speler vanzelf aan, zonder opnieuw in te loggen.
